@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { PageHero } from "@/components/page-hero";
+
 import { CAMPUS, CATEGORY_LABELS, type PlaceCategory } from "@/data/campus";
 import { placePath } from "@/lib/place-pages";
 
@@ -22,29 +24,24 @@ export default function PlacesPage() {
   })).filter((group) => group.places.length > 0);
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-12 px-6 pb-24 pt-14 lg:px-10 lg:pt-20">
-      <header className="flex flex-col gap-4 border-b border-separator pb-10">
-        <h1 className="text-4xl font-semibold tracking-tight lg:text-5xl">
-          {college.shortName} buildings and places
-        </h1>
-        <p className="max-w-2xl text-base leading-relaxed text-muted lg:text-lg">
-          All {CAMPUS.places.length} places on the {college.name} campus. Pick one to see what is inside and get
-          walking directions in {app.name}.
-        </p>
-      </header>
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-14 px-3 pb-24 pt-4 sm:px-6 lg:pt-6">
+      <PageHero
+        title={`${college.shortName} buildings and places`}
+        intro={`All ${CAMPUS.places.length} places on the ${college.name} campus. Pick one to see what is inside and get walking directions in ${app.name}.`}
+      />
 
       {groups.map((group) => (
-        <section key={group.category} className="flex flex-col gap-4">
+        <section key={group.category} className="flex flex-col gap-4 px-3 sm:px-0">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
             {CATEGORY_LABELS[group.category]}
           </h2>
-          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <ul data-reveal-group className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {group.places.map((place) => (
-              <li key={place.id}>
+              <li key={place.id} data-reveal-item>
                 <Link
                   href={placePath(place)}
-                  className="flex h-full items-center gap-3 rounded-xl border border-separator px-4 py-3 outline-none transition-colors hover:bg-surface-secondary focus-visible:ring-2 focus-visible:ring-accent">
-                  <span className="min-w-10 rounded-lg bg-surface-secondary px-2 py-1 text-center text-xs font-semibold tabular-nums">
+                  className="group flex h-full items-center gap-3 rounded-2xl bg-surface px-4 py-3.5 outline-none transition-colors hover:bg-surface-secondary focus-visible:ring-2 focus-visible:ring-accent">
+                  <span className="min-w-11 rounded-xl bg-surface-secondary px-2 py-1.5 text-center text-xs font-semibold tabular-nums transition-colors group-hover:bg-background">
                     {place.label ?? place.id}
                   </span>
                   <span className="text-sm font-medium">{place.name}</span>

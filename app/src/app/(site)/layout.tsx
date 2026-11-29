@@ -1,3 +1,4 @@
+import { ScrollMotion } from "@/components/scroll-motion";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 
 export default function SiteLayout({ children }: LayoutProps<"/">) {
@@ -11,7 +12,7 @@ export default function SiteLayout({ children }: LayoutProps<"/">) {
       </a>
       <SiteHeader />
       <main id="content" tabIndex={-1} className="flex-1 outline-none">
-        {children}
+        <ScrollMotion>{children}</ScrollMotion>
       </main>
       <SiteFooter />
     </div>

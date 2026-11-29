@@ -332,7 +332,79 @@ html[data-launched] .launch-splash {
   }
 }
 
+/* Site pages: the opening lines rise in with plain CSS, so they are already moving before the scripts load. */
+/* Fade and lift run on separate curves, so the opacity eases in instead of snapping on with the lift. */
+.site-rise {
+  animation:
+    site-fade 1100ms cubic-bezier(0.39, 0.575, 0.565, 1) both,
+    site-rise 1000ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes site-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes site-rise {
+  from {
+    transform: translateY(24px);
+  }
+}
+
+/* Rings spreading from a corner of each page opening, like the ping where you are on the map. */
+.page-hero-rings {
+  border-radius: 9999px;
+  background: repeating-radial-gradient(
+    circle,
+    transparent 0 46px,
+    color-mix(in oklab, currentColor 22%, transparent) 46px 47.5px
+  );
+  mask-image: radial-gradient(circle, black 20%, transparent 70%);
+  animation: page-hero-rings 9s ease-in-out infinite alternate;
+}
+
+@keyframes page-hero-rings {
+  from {
+    transform: scale(0.92);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+.site-cta {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(16px);
+  transition:
+    opacity 240ms ease,
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s 320ms;
+}
+
+.site-cta.is-shown {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 240ms ease,
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .site-rise,
+  .page-hero-rings {
+    animation: none;
+  }
+
+  .site-cta,
+  .site-cta.is-shown {
+    transform: none;
+  }
+
   .about-mark-icon,
   .about-mark-ripple,
   .about-drift,

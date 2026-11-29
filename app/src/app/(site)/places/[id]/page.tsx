@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { PageHero } from "@/components/page-hero";
 import { OPEN_MAP_CLASS } from "@/components/site-chrome";
 import { CAMPUS, CATEGORY_LABELS, type Place } from "@/data/campus";
 import { findPlace, jsonLd, mapLink, nearbyPlaces, placePath, walkMinutes } from "@/lib/place-pages";
@@ -57,26 +58,27 @@ export default async function PlacePage({ params }: PageProps<"/places/[id]">) {
   });
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-6 pb-24 pt-14 lg:px-10 lg:pt-20">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-10 px-3 pb-24 pt-4 sm:px-6 lg:pt-6">
       <script nonce={nonce} type="application/ld+json" dangerouslySetInnerHTML={{ __html: structured }} />
 
-      <header className="flex flex-col gap-4 border-b border-separator pb-10">
-        <nav aria-label="Breadcrumb" className="text-sm text-muted">
-          <Link href="/places" className="rounded outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent">
-            Places
-          </Link>
-          <span aria-hidden> / </span>
-          <span>{CATEGORY_LABELS[place.category]}</span>
-        </nav>
-        <h1 className="text-4xl font-semibold tracking-tight lg:text-5xl">{place.name}</h1>
-        <p className="text-base leading-relaxed text-muted lg:text-lg">{summary(place)}</p>
-        <div className="flex flex-wrap gap-3 pt-2">
-          <Link href={mapLink(place)} className={OPEN_MAP_CLASS}>
-            Walking directions
-            <ArrowRight className="size-4" aria-hidden />
-          </Link>
-        </div>
-      </header>
+      <PageHero
+        title={place.name}
+        intro={summary(place)}
+        above={
+          <nav aria-label="Breadcrumb" className="text-sm text-muted">
+            <Link href="/places" className="rounded outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent">
+              Places
+            </Link>
+            <span aria-hidden> / </span>
+            <span>{CATEGORY_LABELS[place.category]}</span>
+          </nav>
+        }>
+        <Link href={mapLink(place)} className={`${OPEN_MAP_CLASS} h-11 px-5`}>
+          Walking directions
+          <ArrowRight className="size-4" aria-hidden />
+        </Link>
+      </PageHero>
+      <div className="flex flex-col gap-10 px-3 sm:px-6">
 
       {room ? (
         <section className="flex flex-col gap-3">
@@ -131,6 +133,7 @@ export default async function PlacePage({ params }: PageProps<"/places/[id]">) {
           </ul>
         </section>
       ) : null}
+      </div>
     </div>
   );
 }
