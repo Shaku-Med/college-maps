@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { RouteNotice } from "@/components/navigation-hud";
 import { hazardLine, type RouteHazard } from "@/lib/hazards";
-import type { Route, RouteProgress } from "@/lib/routing";
+import { isFarFromRoute, type Route, type RouteProgress } from "@/lib/routing";
 import {
   clearPreparedSpeech,
   prepareSpeech,
@@ -190,6 +190,8 @@ export function useVoiceGuidance({
       markPassed(spoken, progress.stepIndex);
       return;
     }
+    // A block away from the line its turns are wrong to read out, until they are back on it or rerouted.
+    if (isFarFromRoute(progress)) return;
     const speed = speedRef.current?.() ?? 0;
     if (spoken.route !== route) {
       // A new route skips steps already behind the walker, and the old route's queued lines give way.

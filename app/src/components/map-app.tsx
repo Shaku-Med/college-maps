@@ -134,6 +134,8 @@ const OTHER_WALKWAY_FIXES = 3;
 // Street routes come from a shared free server, so previews and reroutes are spaced out.
 const STREET_REFRESH_METERS = 75;
 const STREET_REROUTE_GAP_MS = 5_000;
+const STALE_REROUTE_METERS = 40;
+const STALE_REROUTE_RETRIES = 2;
 // A trip that started on streets moves onto the campus paths after two fixes this close to one.
 const ON_CAMPUS_WALKWAY_METERS = 15;
 const ON_CAMPUS_FIXES = 2;
@@ -479,24 +481,35 @@ export function MapApp({ initialPlaceId, initialRoom, initialAccountOpen = false
       state.inflight = true;
       state.at = Date.now();
       const { destination, graph } = nav;
-      const heading = travelHeading();
       const parkAt = choice && "parkAt" in choice ? choice.parkAt : leaving.parkAt;
       const options = { avoidStairs: nav.avoidStairs, parkAt, skipLots: choice?.skipLots };
-      fetchTripRoute(graph, position, destination, travel, { ...options, heading, speed: motionStateRef.current.speed })
-        // If nothing runs the way they are going, a route without the heading beats no route at all.
-        .then((candidate) =>
-          candidate || heading === undefined ? candidate : fetchTripRoute(graph, position, destination, travel, options),
-        )
-        .then((candidate) => {
+      const ask = (from: Coordinate) => {
+        const heading = travelHeading();
+        return (
+          fetchTripRoute(graph, from, destination, travel, { ...options, heading, speed: motionStateRef.current.speed })
+            // If nothing runs the way they are going, a route without the heading beats no route at all.
+            .then((candidate) =>
+              candidate || heading === undefined ? candidate : fetchTripRoute(graph, from, destination, travel, options),
+            )
+        );
+      };
+      const settle = (from: Coordinate, retries: number): Promise<void> =>
+        ask(from).then((candidate) => {
           const current = navRef.current;
           // A newer request, the trip ending, or the route already changing makes this answer stale.
           if (!candidate || token !== state.token || current.mode !== "navigate" || current.navRoute !== leaving || current.hasArrived) {
             return;
           }
+          const here = latestFixRef.current ?? from;
+          // Moving on while the server answered leaves a route that starts back where they asked from.
+          if (retries > 0 && trackProgress(candidate, here, 0).distanceFromRoute > STALE_REROUTE_METERS) {
+            return settle(here, retries - 1);
+          }
           // A parking choice already has its own card with a way back, so it skips the earlier route pill.
-          commitRoute(candidate, leaving, latestFixRef.current ?? position, choice ? undefined : "rerouted");
+          commitRoute(candidate, leaving, here, choice ? undefined : "rerouted");
           choice?.onRoute?.(candidate);
-        })
+        });
+      settle(position, STALE_REROUTE_RETRIES)
         // Guidance carries on along the current route; the next fix that is still off route asks again.
         .catch(() => undefined)
         .finally(() => {

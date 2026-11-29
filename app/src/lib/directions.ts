@@ -25,6 +25,9 @@ const MAX_SNAP_METERS = 1_000;
 // With a known direction of travel, the start is matched to a road running that way.
 const HEADING_TOLERANCE_DEGREES = 45;
 const HEADING_SEARCH_METERS: Record<TravelMode, number> = { walk: 15, bike: 25, drive: 35 };
+// A heading makes Valhalla pass over nearby roads running another way and keep looking up to MAX_SNAP_METERS out, so a
+// phone held sideways once started a walk two blocks away. A start further off than this is asked again without one.
+const HEADING_START_METERS: Record<TravelMode, number> = { walk: 40, bike: 60, drive: 80 };
 // At this speed a car is on a fast road, so drifting GPS must not start the route on the side street next to the highway.
 const FAST_ROAD_MPS = 22;
 const FAST_ROAD_SNAP_METERS = 60;
@@ -161,6 +164,9 @@ export async function fetchStreetRoute(
       distanceMeters(route.path[route.path.length - 1], to) > MAX_SNAP_METERS
     ) {
       return null;
+    }
+    if (heading !== undefined && distanceMeters(route.path[0], from) > HEADING_START_METERS[travel]) {
+      return fetchStreetRoute(from, to, travel, { avoidStairs, speed, signal });
     }
     return route;
   } catch (err) {

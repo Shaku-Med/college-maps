@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 
 import { hazardCue, hazardLine, type RouteHazard } from '@/lib/hazards';
-import type { Route, RouteProgress } from '@/lib/routing';
+import { isFarFromRoute, type Route, type RouteProgress } from '@/lib/routing';
 import {
   clearPreparedSpeech,
   prepareSpeech,
@@ -176,6 +176,8 @@ export function useVoiceGuidance({
       markPassed(spokenRef.current, progress.stepIndex);
       return;
     }
+    // A block away from the line its turns are wrong to read out, until they are back on it or rerouted.
+    if (isFarFromRoute(progress)) return;
     const currentSpeed = speedRef.current();
     if (spokenRef.current.route !== route) {
       // A new route skips steps already behind the walker, and the old route's queued lines give way.
@@ -239,7 +241,7 @@ function useScreenReaderCues({
   const warnedRef = useRef(new Set<number>());
 
   useEffect(() => {
-    if (!active || !route || !progress || hasArrived || isWrongWay || paused) return;
+    if (!active || !route || !progress || hasArrived || isWrongWay || paused || isFarFromRoute(progress)) return;
     const index = Math.min(progress.stepIndex + 1, route.steps.length - 1);
     const last = lastRef.current;
     if (last.route === route && last.step === index) return;

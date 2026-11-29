@@ -56,6 +56,8 @@ const WALKWAY_GAP_METERS = 10;
 // Campus paths run 10 to 15 m apart, about GPS error between buildings, so a switch needs three fixes in a row.
 const OTHER_WALKWAY_FIXES = 3;
 const STREET_REROUTE_GAP_MS = 5_000;
+const STALE_REROUTE_METERS = 40;
+const STALE_REROUTE_RETRIES = 2;
 export const FOLLOW_ZOOM: Record<TravelMode, number> = { walk: 17.5, bike: 16.5, drive: 15.5 };
 const STREET_ARRIVAL_METERS: Record<TravelMode, number> = { walk: 20, bike: 30, drive: 50 };
 const TRAVEL_SLACK: Record<TravelMode, number> = { walk: 1, bike: 2, drive: 4 };
@@ -263,21 +265,29 @@ export function useNavigation({ destination, avoidStairs, follow, facingUp }: Op
       const token = ++state.token;
       state.inflight = true;
       state.at = Date.now();
-      const heading = travelHeading();
       const parkAt = choice && 'parkAt' in choice ? choice.parkAt : leaving.parkAt;
       const options = { avoidStairs: stairs, parkAt, skipLots: choice?.skipLots };
-      fetchTripRoute(walkGraph(), position, target, travel, { ...options, heading, speed: motionState.current.speed })
-        .then((candidate) =>
-          candidate || heading === undefined ? candidate : fetchTripRoute(walkGraph(), position, target, travel, options),
-        )
-        .then((candidate) => {
+      const ask = (from: Coordinate) => {
+        const heading = travelHeading();
+        return fetchTripRoute(walkGraph(), from, target, travel, { ...options, heading, speed: motionState.current.speed }).then(
+          (candidate) => (candidate || heading === undefined ? candidate : fetchTripRoute(walkGraph(), from, target, travel, options)),
+        );
+      };
+      const settle = (from: Coordinate, retries: number): Promise<void> =>
+        ask(from).then((candidate) => {
           const current = nav.current;
           // A newer request, the trip ending, or a route change here makes this answer stale.
           if (!candidate || token !== state.token || !current.active || current.route !== leaving || current.arrived) return;
+          const here = latestFix.current?.position ?? from;
+          // Moving on while the server answered leaves a route that starts back where they asked from.
+          if (retries > 0 && trackProgress(candidate, here, 0).distanceFromRoute > STALE_REROUTE_METERS) {
+            return settle(here, retries - 1);
+          }
           // A parking choice already has its own card with a way back, so it skips the earlier route pill.
-          commit(candidate, leaving, latestFix.current?.position ?? position, choice ? undefined : 'rerouted');
+          commit(candidate, leaving, here, choice ? undefined : 'rerouted');
           choice?.onRoute?.(candidate);
-        })
+        });
+      settle(position, STALE_REROUTE_RETRIES)
         .catch(() => undefined)
         .finally(() => {
           if (token === state.token) state.inflight = false;

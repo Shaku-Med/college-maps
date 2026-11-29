@@ -567,6 +567,14 @@ export type RouteProgress = {
   segmentIndex: number;
 };
 
+// Past this, the next turn on the line is meaningless to someone standing a block away from it.
+const FAR_FROM_ROUTE_METERS = 60;
+
+/** Away from the route line, where its turns do not apply until they are back on it or rerouted. */
+export function isFarFromRoute(progress: RouteProgress | null | undefined): boolean {
+  return progress !== null && progress !== undefined && progress.distanceFromRoute > FAR_FROM_ROUTE_METERS;
+}
+
 // A later stretch of the route running beside or under this one must not pull progress past the turns in between.
 const LEAP_AHEAD_METERS = 200;
 

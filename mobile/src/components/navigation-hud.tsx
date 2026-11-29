@@ -26,7 +26,7 @@ import { formatDistance } from '@/lib/geo';
 import { hazardAhead, hazardLabel, isOverLimit, type RouteHazard } from '@/lib/hazards';
 import { stepText } from '@/lib/instructions';
 import { parkingChoices, parkingDetail, parkingTitle, type ParkingPrompt } from '@/lib/parking';
-import type { Route, RouteProgress } from '@/lib/routing';
+import { isFarFromRoute, type Route, type RouteProgress } from '@/lib/routing';
 import type { AmenityKind } from '@/data/amenities';
 import type { Place } from '@/data/campus';
 import { QUICK_STOPS } from '@/lib/amenity-search';
@@ -202,6 +202,8 @@ export function NavigationBanner({
   const toStep = Math.max(0, step.startDistance - along);
   const then = route.steps[index + 1];
   const wrong = isWrongWay && !hasArrived;
+  const far = !hasArrived && !wrong && !isRiding && isFarFromRoute(progress);
+  const fromRoute = formatDistance(progress?.distanceFromRoute ?? 0);
   const warning = !hasArrived && !wrong ? hazardAhead(hazards, along, route.travel) : undefined;
   const canExpand = !hasArrived && !wrong && index < route.steps.length - 1;
   const open = expanded && canExpand;
@@ -228,7 +230,9 @@ export function NavigationBanner({
                   ? [`You have arrived at ${destinationName}`, arrivalNote].filter(Boolean).join('. ')
                   : wrong
                     ? 'Wrong way. Turn around when it is safe'
-                    : `In ${formatDistance(toStep)}, ${stepText(step, destinationName)}`
+                    : far
+                      ? `Head to the route, ${fromRoute} away`
+                      : `In ${formatDistance(toStep)}, ${stepText(step, destinationName)}`
               }
               accessibilityHint={canExpand ? (open ? 'Hides the turns ahead' : 'Shows every turn still ahead') : undefined}
               onPress={toggle}
@@ -259,6 +263,18 @@ export function NavigationBanner({
                     </Text>
                     <Text className="text-base opacity-80" style={{ color: ink }}>
                       Turn around when it is safe
+                    </Text>
+                  </View>
+                </View>
+              ) : far ? (
+                <View className="flex-row items-center gap-3.5">
+                  <Icon name="location.north.line.fill" size={30} weight="semibold" tintColor={ink} />
+                  <View className="min-w-0 flex-1">
+                    <Text className="text-2xl font-bold" style={{ color: ink }}>
+                      Head to the route
+                    </Text>
+                    <Text className="text-base opacity-80" style={{ color: ink }}>
+                      {fromRoute} away, or keep going for a new way
                     </Text>
                   </View>
                 </View>

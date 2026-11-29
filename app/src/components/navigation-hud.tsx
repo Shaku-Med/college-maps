@@ -38,7 +38,7 @@ import { formatDistance } from "@/lib/geo";
 import { hazardAhead, hazardLabel, isOverLimit, speedLimitAt, type RouteHazard, type SpeedLimit } from "@/lib/hazards";
 import { stepText } from "@/lib/instructions";
 import { parkingChoices, parkingDetail, parkingTitle, type ParkingPrompt } from "@/lib/parking";
-import type { Route, RouteProgress } from "@/lib/routing";
+import { isFarFromRoute, type Route, type RouteProgress } from "@/lib/routing";
 
 export type RouteNotice = "rerouted" | "faster" | "switched";
 
@@ -309,6 +309,7 @@ export function NavigationHud({
   const shownDistance = stepping ? shownStep.length : toNext;
   const shownIndex = stepping ? manualStep : Math.min(current + 1, route.steps.length - 1);
   const ahead = route.steps.slice(shownIndex + 1);
+  const far = !hasArrived && !isWrongWay && !stepping && !isRiding && isFarFromRoute(progress);
   const canOpenSteps = !hasArrived && !isWrongWay && ahead.length > 0;
   const stepsOpen = panel === "steps" && canOpenSteps;
   // At a stop with more to go, the trip panel still opens so stops can be added or dropped.
@@ -357,7 +358,9 @@ export function NavigationHud({
                 : [`You have arrived at ${destination.name}.`, arrivalNote].filter(Boolean).join(" ")
               : isWrongWay
                 ? "Wrong way"
-                : `${formatDistance(shownDistance)}, ${stepText(shownStep, destination.name)}`}
+                : far
+                  ? `Head to the route, ${formatDistance(progress?.distanceFromRoute ?? 0)} away`
+                  : `${formatDistance(shownDistance)}, ${stepText(shownStep, destination.name)}`}
           </p>
           <button
             type="button"
@@ -386,6 +389,16 @@ export function NavigationHud({
                   <span className="block text-base leading-snug opacity-90">Turn around, or keep going and we will re-route</span>
                 </span>
               </span>
+            ) : far ? (
+              <span key="far" className="animate-step-in flex min-w-0 flex-1 items-center gap-4">
+                <Navigation2 className="size-10 shrink-0" strokeWidth={2.25} aria-hidden />
+                <span className="min-w-0">
+                  <span className="block text-2xl font-bold leading-tight tracking-tight">Head to the route</span>
+                  <span className="block text-base leading-snug opacity-90">
+                    {formatDistance(progress?.distanceFromRoute ?? 0)} away, or keep going and we will find a new way
+                  </span>
+                </span>
+              </span>
             ) : (
               <>
                 <span key={shownIndex} className="animate-step-in flex min-w-0 flex-1 items-center gap-4">
@@ -404,7 +417,7 @@ export function NavigationHud({
               </>
             )}
           </button>
-          {showThen && !hasArrived && !isWrongWay ? (
+          {showThen && !hasArrived && !isWrongWay && !far ? (
             <div key={shownIndex} className="animate-fade-in mx-5 mt-2 flex items-center gap-2 border-t border-current/20 pt-2 text-sm">
               <span className="font-semibold opacity-85">Then</span>
               <StepIcon step={then} className="size-4 shrink-0" />
