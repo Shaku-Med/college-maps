@@ -33,12 +33,13 @@ public class ClassAlarmModule: Module {
       return "unsupported"
     }
 
-    AsyncFunction("setAlarms") { (alarms: [AlarmSpec]) async throws in
+    AsyncFunction("setAlarms") { (alarms: [AlarmSpec]) async throws -> Int in
       #if canImport(AlarmKit)
       if #available(iOS 26.0, *) {
-        try await ClassAlarms.replace(alarms)
+        return try await ClassAlarms.replace(alarms)
       }
       #endif
+      return 0
     }
   }
 }
@@ -64,13 +65,14 @@ enum ClassAlarms {
   }
 
   // Every alarm this app owns is one of these, so replacing them all keeps the phone in step with the schedule.
-  static func replace(_ specs: [AlarmSpec]) async throws {
+  /// Returns how many alarms the phone now holds for this app.
+  static func replace(_ specs: [AlarmSpec]) async throws -> Int {
     let manager = AlarmManager.shared
     for alarm in (try? manager.alarms) ?? [] {
       try? manager.cancel(id: alarm.id)
     }
     guard manager.authorizationState == .authorized else {
-      return
+      return 0
     }
     for spec in specs.prefix(7) {
       guard (1...7).contains(spec.weekday), (0...23).contains(spec.hour), (0...59).contains(spec.minute) else {
@@ -90,6 +92,7 @@ enum ClassAlarms {
         configuration: .alarm(schedule: schedule, attributes: attributes, stopIntent: nil, secondaryIntent: nil, sound: .default)
       )
     }
+    return (try? manager.alarms.count) ?? 0
   }
 
   private static func name(_ state: AlarmManager.AuthorizationState) -> String {

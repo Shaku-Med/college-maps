@@ -35,6 +35,7 @@ class ClassAlarmModule : Module() {
         .distinctBy { it.weekday }
         .map { ClassAlarm(it.weekday, it.hour, it.minute, it.title.take(80)) }
       Alarms.replace(context, valid)
+      valid.size
     }
 
     Function("canRingOnTime") { Alarms.exactAllowed(context) }

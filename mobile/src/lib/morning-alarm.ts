@@ -13,7 +13,7 @@ export type MorningAlarm = { weekday: number; hour: number; minute: number; titl
 declare class ClassAlarmModule extends NativeModule<Record<never, never>> {
   status(): AlarmStatus;
   requestAccess(): Promise<AlarmStatus>;
-  setAlarms(alarms: MorningAlarm[]): Promise<void>;
+  setAlarms(alarms: MorningAlarm[]): Promise<number | null>;
   canRingOnTime?(): boolean;
   openOnTimeSettings?(): void;
   isBlocked?(): boolean;
@@ -111,6 +111,42 @@ export async function turnOnMorningAlarm(): Promise<AlarmStatus> {
 export const turnOffMorningAlarm = () => save({ ...prefs, on: false });
 export const setAlarmLead = (lead: AlarmLead) => save({ ...prefs, lead });
 
+/** When the next one goes off, counting from `now`. */
+export function nextAlarm(alarms: MorningAlarm[], now = new Date()): { at: Date; alarm: MorningAlarm } | undefined {
+  let best: { at: Date; alarm: MorningAlarm } | undefined;
+  for (const alarm of alarms) {
+    for (let ahead = 0; ahead <= 7; ahead++) {
+      const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead, alarm.hour, alarm.minute);
+      if (at.getDay() + 1 !== alarm.weekday || at <= now) continue;
+      if (!best || at < best.at) best = { at, alarm };
+      break;
+    }
+  }
+  return best;
+}
+
+/** What the phone said the last time the alarms were set, so a silent failure shows up on the switch. */
+export type AlarmSync = { wanted: number; set: number | null; error?: string };
+let lastSync: AlarmSync | null = null;
+const syncListeners = new Set<() => void>();
+
+export function useAlarmSync() {
+  return useSyncExternalStore(
+    (listener) => {
+      syncListeners.add(listener);
+      return () => void syncListeners.delete(listener);
+    },
+    () => lastSync,
+    () => lastSync,
+  );
+}
+
+function report(next: AlarmSync) {
+  lastSync = next;
+  if (next.error && __DEV__) console.warn('Morning alarm could not be set:', next.error);
+  for (const listener of syncListeners) listener();
+}
+
 // One at a time, so a quick run of edits cannot leave two sets of alarms.
 let queue: Promise<void> = Promise.resolve();
 
@@ -121,7 +157,11 @@ export function useMorningAlarm() {
   useEffect(() => {
     if (!native) return;
     const sync = () => {
-      queue = queue.then(() => native.setAlarms(on ? morningAlarms(classes, lead) : [])).catch(() => undefined);
+      const wanted = on ? morningAlarms(classes, lead) : [];
+      queue = queue
+        .then(() => native.setAlarms(wanted))
+        .then((set) => report({ wanted: wanted.length, set: typeof set === 'number' ? set : null }))
+        .catch((error: unknown) => report({ wanted: wanted.length, set: null, error: error instanceof Error ? error.message : String(error) }));
     };
     sync();
     // Settings may have changed while the app was away, like alarms allowed again on iPhone.

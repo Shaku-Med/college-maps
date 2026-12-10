@@ -10,14 +10,18 @@ import {
   alarmBlocked,
   alarmStatus,
   canRingOnTime,
+  morningAlarms,
+  nextAlarm,
   openAlarmSettings,
   openOnTimeSettings,
   setAlarmLead,
   turnOffMorningAlarm,
   turnOnMorningAlarm,
   useAlarmPrefs,
+  useAlarmSync,
   type AlarmLead,
 } from '@/lib/morning-alarm';
+import { useClasses } from '@/lib/classes';
 import { setReminderLead, turnOffClassReminders, turnOnClassReminders, useReminderPrefs } from '@/lib/reminders';
 
 const LEAD_CHOICES = REMINDER_LEADS.map((lead) => ({ id: String(lead) as `${ReminderLead}`, label: `${lead} min` }));
@@ -44,6 +48,10 @@ export function MorningAlarm() {
   const { on, lead } = useAlarmPrefs();
   const [asking, setAsking] = useState(false);
   const { onTime, blocked } = useAlarmSettings();
+  const classes = useClasses();
+  const sync = useAlarmSync();
+  const next = nextAlarm(morningAlarms(classes, lead));
+  const failed = Boolean(sync?.error) || (sync !== null && sync.set === 0 && sync.wanted > 0);
   const supported = alarmStatus() !== 'unsupported';
 
   async function change(next: boolean) {
@@ -74,8 +82,12 @@ export function MorningAlarm() {
       : 'Needs the newest version of the app'
     : on && blocked
       ? 'Turned off in your phone’s Settings'
+      : on && failed
+      ? 'Could not set the alarm on this phone'
+      : on && next
+      ? `Next: ${next.at.toLocaleDateString(undefined, { weekday: 'long' })} at ${next.at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
       : on
-      ? `${leadLabel(lead)} before your first class each day`
+      ? 'Add classes and it rings before the first one each day'
       : 'Wakes you up before your first class, even with the app closed';
 
   return (
@@ -93,7 +105,7 @@ export function MorningAlarm() {
           <>
             <Separator className="mx-4" />
             <View className="gap-3 px-4 py-3.5">
-              <Text className="text-sm text-muted">How long before class</Text>
+              <Text className="text-sm text-muted">How long before your first class</Text>
               <ChoiceChips
                 choices={ALARM_CHOICES}
                 value={String(lead) as `${AlarmLead}`}
@@ -111,6 +123,12 @@ export function MorningAlarm() {
                     <Button.Label>Open settings</Button.Label>
                   </Button>
                 </View>
+              </>
+            ) : null}
+            {failed && !blocked && sync?.error ? (
+              <>
+                <Separator className="mx-4" />
+                <Text className="px-4 py-3.5 text-sm leading-5 text-muted">{sync.error}</Text>
               </>
             ) : null}
             {!onTime && !blocked ? (
