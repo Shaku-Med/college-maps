@@ -66,7 +66,7 @@ enum ClassAlarms {
   // Every alarm this app owns is one of these, so replacing them all keeps the phone in step with the schedule.
   static func replace(_ specs: [AlarmSpec]) async throws {
     let manager = AlarmManager.shared
-    for alarm in manager.alarms {
+    for alarm in (try? manager.alarms) ?? [] {
       try? manager.cancel(id: alarm.id)
     }
     guard manager.authorizationState == .authorized else {
