@@ -28,6 +28,7 @@
       "infoPlist": {
         "CFBundleDisplayName": "CSI Map",
         "NSSupportsLiveActivities": true,
+        "NSAlarmKitUsageDescription": "CSI Map sets an alarm before your first class of the day, so you wake up in time. Turn it off anytime in the Classes tab.",
         "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait"],
         "UISupportedInterfaceOrientations~ipad": [
           "UIInterfaceOrientationPortrait",

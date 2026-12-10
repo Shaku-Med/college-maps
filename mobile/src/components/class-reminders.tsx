@@ -1,13 +1,121 @@
-import { ListGroup, Separator, useToast } from 'heroui-native';
-import { useState } from 'react';
-import { Linking, Text, View } from 'react-native';
+import { Button, ListGroup, Separator, useToast } from 'heroui-native';
+import { useEffect, useState } from 'react';
+import { AppState, Linking, Platform, Text, View } from 'react-native';
 
 import { ChoiceChips } from '@/components/choice-chips';
 import { ToggleRow } from '@/components/toggle-row';
 import { REMINDER_LEADS, type ReminderLead } from '@/lib/class-reminders';
+import {
+  ALARM_LEADS,
+  alarmStatus,
+  canRingOnTime,
+  openOnTimeSettings,
+  setAlarmLead,
+  turnOffMorningAlarm,
+  turnOnMorningAlarm,
+  useAlarmPrefs,
+  type AlarmLead,
+} from '@/lib/morning-alarm';
 import { setReminderLead, turnOffClassReminders, turnOnClassReminders, useReminderPrefs } from '@/lib/reminders';
 
 const LEAD_CHOICES = REMINDER_LEADS.map((lead) => ({ id: String(lead) as `${ReminderLead}`, label: `${lead} min` }));
+const leadLabel = (lead: number) => (lead < 60 ? `${lead} min` : `${lead / 60} hr`);
+const ALARM_CHOICES = ALARM_LEADS.map((lead) => ({ id: String(lead) as `${AlarmLead}`, label: leadLabel(lead) }));
+
+// Re-read when the app comes back, since the student may have just changed it in Settings.
+function useOnTime() {
+  const [onTime, setOnTime] = useState(canRingOnTime);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setOnTime(canRingOnTime());
+    });
+    return () => sub.remove();
+  }, []);
+  return onTime;
+}
+
+/** A real alarm before the first class of each day, for the Classes tab. */
+export function MorningAlarm() {
+  const { toast } = useToast();
+  const { on, lead } = useAlarmPrefs();
+  const [asking, setAsking] = useState(false);
+  const onTime = useOnTime();
+  const supported = alarmStatus() !== 'unsupported';
+
+  async function change(next: boolean) {
+    if (!next) {
+      turnOffMorningAlarm();
+      return;
+    }
+    setAsking(true);
+    const result = await turnOnMorningAlarm().catch(() => 'denied' as const);
+    setAsking(false);
+    if (result === 'denied') {
+      toast.show({
+        variant: 'warning',
+        label: Platform.OS === 'ios' ? 'Alarms are off for CSI Map' : 'Notifications are off for CSI Map',
+        description: 'Turn them on in Settings to get a morning alarm.',
+        actionLabel: 'Settings',
+        onActionPress: ({ hide }) => {
+          hide();
+          void Linking.openSettings();
+        },
+      });
+    }
+  }
+
+  const description = !supported
+    ? Platform.OS === 'ios'
+      ? 'Needs iOS 26 or later'
+      : 'Needs the newest version of the app'
+    : on
+      ? `${leadLabel(lead)} before your first class each day`
+      : 'Wakes you up before your first class, even with the app closed';
+
+  return (
+    <View>
+      <ListGroup>
+        <ToggleRow
+          symbol="sunrise"
+          title="Morning alarm"
+          description={description}
+          value={on && supported}
+          disabled={asking || !supported}
+          onChange={(next) => void change(next)}
+        />
+        {on && supported ? (
+          <>
+            <Separator className="mx-4" />
+            <View className="gap-3 px-4 py-3.5">
+              <Text className="text-sm text-muted">How long before class</Text>
+              <ChoiceChips
+                choices={ALARM_CHOICES}
+                value={String(lead) as `${AlarmLead}`}
+                onChange={(id) => setAlarmLead(Number(id) as AlarmLead)}
+              />
+            </View>
+            {!onTime ? (
+              <>
+                <Separator className="mx-4" />
+                <View className="gap-3 px-4 py-3.5">
+                  <Text className="text-sm leading-5 text-muted">
+                    Allow alarms and reminders for CSI Map so it rings right on time instead of a few minutes late.
+                  </Text>
+                  <Button size="sm" variant="secondary" className="self-start" onPress={openOnTimeSettings}>
+                    <Button.Label>Open settings</Button.Label>
+                  </Button>
+                </View>
+              </>
+            ) : null}
+          </>
+        ) : null}
+      </ListGroup>
+      <Text className="px-1 pt-2 text-xs leading-5 text-muted">
+        Rings like a clock alarm, on silent too. Only on days with class, and it follows your schedule when you change it.
+      </Text>
+    </View>
+  );
+}
 
 export function ClassReminderToggle() {
   const { toast } = useToast();

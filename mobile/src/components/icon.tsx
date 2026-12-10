@@ -101,6 +101,7 @@ const MATERIAL: Partial<Record<SFSymbol, AndroidSymbol>> = {
   'square.and.arrow.up': 'share',
   star: 'star',
   'sun.max': 'light_mode',
+  sunrise: 'wb_twilight',
   'table.furniture': 'table_restaurant',
   toilet: 'wc',
   trash: 'delete',

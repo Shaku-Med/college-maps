@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["ClassAlarmModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.classalarm.ClassAlarmModule"]
+  }
+}

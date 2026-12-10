@@ -1,0 +1,9 @@
+{
+  "name": "class-alarm",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sets a real alarm before the first class of each day, one that rings with the app closed and the phone asleep",
+  "license": "UNLICENSED",
+  "author": "CSI Map",
+  "homepage": "https://github.com/Shaku-Med/college-maps"
+}

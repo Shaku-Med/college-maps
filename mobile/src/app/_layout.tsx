@@ -14,6 +14,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { refreshAccount } from '@/lib/account';
 import { useNotificationTaps } from '@/lib/notifications';
+import { useMorningAlarm } from '@/lib/morning-alarm';
 import { useClassReminders } from '@/lib/reminders';
 import { useSiriHandoff } from '@/lib/siri';
 // Registers the background location task at startup, as iOS requires.
@@ -70,6 +71,7 @@ function Navigation() {
   useNotificationTaps();
   useSiriHandoff();
   useClassReminders();
+  useMorningAlarm();
 
   useEffect(() => {
     // Paint an empty Up Next right away so a freshly added widget is not a blank square.
