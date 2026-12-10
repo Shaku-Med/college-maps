@@ -39,6 +39,12 @@ class ClassAlarmModule : Module() {
 
     Function("canRingOnTime") { Alarms.exactAllowed(context) }
 
+    Function("isBlocked") { Alarms.blocked(context) }
+
+    Function("openAlarmSettings") {
+      context.startActivity(Alarms.settingsIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
     Function("openOnTimeSettings") {
       val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))

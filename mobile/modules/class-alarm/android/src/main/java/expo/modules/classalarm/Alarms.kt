@@ -43,8 +43,29 @@ object Alarms {
       manager(context).cancel(firing(context, alarm, snoozed = true))
     }
     save(context, alarms)
+    // Made up front so the student can find and change it in Settings before it ever rings.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel())
+    }
     scheduleAll(context)
   }
+
+  /** True when the student turned these alarms off in the phone's Settings, so they would ring silently or not at all. */
+  fun blocked(context: Context): Boolean {
+    val notifications = context.getSystemService(NotificationManager::class.java) ?: return false
+    if (!notifications.areNotificationsEnabled()) return true
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+    return notifications.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
+  }
+
+  fun settingsIntent(context: Context): Intent =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true) {
+      Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL)
+    } else {
+      Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    }
 
   fun scheduleAll(context: Context) {
     for (alarm in load(context)) set(context, alarm, nextTime(alarm), snoozed = false)

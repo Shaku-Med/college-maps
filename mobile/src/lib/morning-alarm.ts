@@ -1,7 +1,7 @@
 import { NativeModule, requireOptionalNativeModule } from 'expo';
 import * as Notifications from 'expo-notifications';
 import { useEffect, useSyncExternalStore } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 
 import { useClasses } from '@/lib/classes';
 import { DAYS, classesOn, formatClock, type ClassEntry } from '@/lib/schedule';
@@ -16,6 +16,8 @@ declare class ClassAlarmModule extends NativeModule<Record<never, never>> {
   setAlarms(alarms: MorningAlarm[]): Promise<void>;
   canRingOnTime?(): boolean;
   openOnTimeSettings?(): void;
+  isBlocked?(): boolean;
+  openAlarmSettings?(): void;
 }
 
 // Only in builds made after this module was added.
@@ -69,6 +71,9 @@ export const alarmStatus = (): AlarmStatus => native?.status() ?? 'unsupported';
 /** Android may hold an alarm back a few minutes unless the student allows exact alarms. */
 export const canRingOnTime = () => native?.canRingOnTime?.() ?? true;
 export const openOnTimeSettings = () => native?.openOnTimeSettings?.();
+/** Turned off in the phone's own Settings after the student switched it on here. */
+export const alarmBlocked = () => alarmStatus() === 'denied' || (native?.isBlocked?.() ?? false);
+export const openAlarmSettings = () => (native?.openAlarmSettings ? native.openAlarmSettings() : void Linking.openSettings());
 
 /** One alarm for each day with class, `lead` minutes before the first one starts. */
 export function morningAlarms(classes: ClassEntry[], lead: AlarmLead): MorningAlarm[] {
@@ -115,6 +120,14 @@ export function useMorningAlarm() {
   const { on, lead } = useAlarmPrefs();
   useEffect(() => {
     if (!native) return;
-    queue = queue.then(() => native.setAlarms(on ? morningAlarms(classes, lead) : [])).catch(() => undefined);
+    const sync = () => {
+      queue = queue.then(() => native.setAlarms(on ? morningAlarms(classes, lead) : [])).catch(() => undefined);
+    };
+    sync();
+    // Settings may have changed while the app was away, like alarms allowed again on iPhone.
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') sync();
+    });
+    return () => sub.remove();
   }, [classes, on, lead]);
 }

@@ -7,8 +7,10 @@ import { ToggleRow } from '@/components/toggle-row';
 import { REMINDER_LEADS, type ReminderLead } from '@/lib/class-reminders';
 import {
   ALARM_LEADS,
+  alarmBlocked,
   alarmStatus,
   canRingOnTime,
+  openAlarmSettings,
   openOnTimeSettings,
   setAlarmLead,
   turnOffMorningAlarm,
@@ -22,16 +24,18 @@ const LEAD_CHOICES = REMINDER_LEADS.map((lead) => ({ id: String(lead) as `${Remi
 const leadLabel = (lead: number) => (lead < 60 ? `${lead} min` : `${lead / 60} hr`);
 const ALARM_CHOICES = ALARM_LEADS.map((lead) => ({ id: String(lead) as `${AlarmLead}`, label: leadLabel(lead) }));
 
+const readSettings = () => ({ onTime: canRingOnTime(), blocked: alarmBlocked() });
+
 // Re-read when the app comes back, since the student may have just changed it in Settings.
-function useOnTime() {
-  const [onTime, setOnTime] = useState(canRingOnTime);
+function useAlarmSettings() {
+  const [settings, setSettings] = useState(readSettings);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') setOnTime(canRingOnTime());
+      if (state === 'active') setSettings(readSettings());
     });
     return () => sub.remove();
   }, []);
-  return onTime;
+  return settings;
 }
 
 /** A real alarm before the first class of each day, for the Classes tab. */
@@ -39,7 +43,7 @@ export function MorningAlarm() {
   const { toast } = useToast();
   const { on, lead } = useAlarmPrefs();
   const [asking, setAsking] = useState(false);
-  const onTime = useOnTime();
+  const { onTime, blocked } = useAlarmSettings();
   const supported = alarmStatus() !== 'unsupported';
 
   async function change(next: boolean) {
@@ -68,7 +72,9 @@ export function MorningAlarm() {
     ? Platform.OS === 'ios'
       ? 'Needs iOS 26 or later'
       : 'Needs the newest version of the app'
-    : on
+    : on && blocked
+      ? 'Turned off in your phone’s Settings'
+      : on
       ? `${leadLabel(lead)} before your first class each day`
       : 'Wakes you up before your first class, even with the app closed';
 
@@ -94,7 +100,20 @@ export function MorningAlarm() {
                 onChange={(id) => setAlarmLead(Number(id) as AlarmLead)}
               />
             </View>
-            {!onTime ? (
+            {blocked ? (
+              <>
+                <Separator className="mx-4" />
+                <View className="gap-3 px-4 py-3.5">
+                  <Text className="text-sm leading-5 text-muted">
+                    The alarm is off for CSI Map in your phone’s Settings, so it will not ring. Turn it back on there, or switch it off here.
+                  </Text>
+                  <Button size="sm" variant="secondary" className="self-start" onPress={openAlarmSettings}>
+                    <Button.Label>Open settings</Button.Label>
+                  </Button>
+                </View>
+              </>
+            ) : null}
+            {!onTime && !blocked ? (
               <>
                 <Separator className="mx-4" />
                 <View className="gap-3 px-4 py-3.5">
