@@ -40,7 +40,7 @@ export function TimeField({ minutes, onChange, label }: TimeFieldProps) {
                 displayedComponents="hourAndMinute"
                 variant="picker"
                 color={accent}
-                onDateSelected={(date) => setDraft(toMinutes(date))}
+                onDateSelected={(date) => date && setDraft(toMinutes(date))}
               />
             </Host>
           </View>
