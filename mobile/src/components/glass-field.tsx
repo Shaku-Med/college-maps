@@ -15,6 +15,8 @@ import Animated, {
 // HeroUI's field corner: --field-radius, which is 0.5rem * 1.75. Native glass needs it as a number to shape itself.
 const RADIUS = 14;
 const LIQUID_GLASS = isLiquidGlassAvailable();
+// Android draws a raised field's shadow through a see through one, as a grey frame.
+const CLEAR = 'bg-transparent android:[elevation:0]';
 const FOCUS_MS = 180;
 const SHAKE_PX = 6;
 
@@ -86,7 +88,7 @@ export const GlassInput = forwardRef<ComponentRef<typeof Input>, InputProps>(fun
         ref={ref}
         {...props}
         isInvalid={glass.invalid}
-        className={cn('bg-transparent', className)}
+        className={cn(CLEAR, className)}
         background={glass.background}
         onFocus={(event) => {
           glass.onFocus();
@@ -114,7 +116,7 @@ export const GlassTextArea = forwardRef<ComponentRef<typeof TextArea>, TextAreaP
         ref={ref}
         {...props}
         isInvalid={glass.invalid}
-        className={cn('bg-transparent', className)}
+        className={cn(CLEAR, className)}
         background={glass.background}
         onFocus={(event) => {
           glass.onFocus();

@@ -59,6 +59,8 @@ import {
   type ParkingPrompt,
 } from "@/lib/parking";
 import { loadSchedule, saveSchedule, type ClassEntry } from "@/lib/schedule";
+import { refreshTerms } from "@/lib/semester-sync";
+import { subscribeTerms } from "@/lib/semesters";
 import { isWalk } from "@/lib/social-api";
 import { roomDirections } from "@/lib/search";
 import {
@@ -1128,6 +1130,20 @@ export function MapApp({ initialPlaceId, initialRoom, initialAccountOpen = false
     },
     [graph, avoidStairs],
   );
+
+  // New semester dates change which days the same classes meet.
+  useEffect(() => {
+    const stop = subscribeTerms(() => setClasses(loadSchedule()));
+    const refresh = () => {
+      if (document.visibilityState === "visible") void refreshTerms();
+    };
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
 
   function openSchedule() {
     setClasses(loadSchedule());

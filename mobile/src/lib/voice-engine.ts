@@ -296,7 +296,7 @@ async function saveClip(voice: NaturalVoiceId, text: string, wav: string) {
   if (!folder.exists) folder.create({ intermediates: true });
   const file = await clipFile(voice, text);
   if (!file.exists) file.create();
-  file.write(wav, { encoding: 'base64' });
+  await file.write(wav, { encoding: 'base64' });
   known.set(clipKey(voice, text), file.uri);
   if (++writes % 25 === 0) prune(folder);
   return file.uri;
@@ -387,7 +387,7 @@ function refreshBank() {
   if (bankLoading || bankFresh || Date.now() - bankFailedAt < BANK_RETRY_MS) return bankLoading;
   bankLoading = fetch(`${VOICE_ORIGIN}${BANK_MANIFEST_PATH}`, { cache: 'no-cache' })
     .then((response) => (response.ok ? response.text() : null))
-    .then((text) => {
+    .then(async (text) => {
       const fresh = text && text.length <= MAX_MANIFEST_CHARS ? parseBankManifest(JSON.parse(text)) : null;
       if (!fresh || !text) throw new Error('No usable manifest');
       bank = fresh;
@@ -395,7 +395,7 @@ function refreshBank() {
       const copy = bankCopy();
       if (!copy.parentDirectory.exists) copy.parentDirectory.create({ intermediates: true });
       if (!copy.exists) copy.create();
-      copy.write(text);
+      await copy.write(text);
       return fresh;
     })
     .catch(() => {
@@ -430,7 +430,7 @@ async function fetchBankClip(voice: NaturalVoiceId, text: string) {
     if (!folder.exists) folder.create({ intermediates: true });
     const file = await clipFile(voice, text, 'mp3');
     if (!file.exists) file.create();
-    file.write(bytes);
+    await file.write(bytes);
     known.set(clipKey(voice, text), file.uri);
     if (++writes % 25 === 0) prune(folder);
     return file.uri;

@@ -52,6 +52,8 @@ export type CampusConfig = {
   };
   rooms: { pattern: RegExp; scanPattern: RegExp; floor: FloorRule; example: string; help?: string };
   schedule: { portalName?: string };
+  /** The college page semester dates are read from by the backend. */
+  calendarUrl?: string;
   places: readonly Place[];
 };
 
@@ -312,6 +314,7 @@ export function loadCampus(raw: unknown): CampusConfig {
   const map = section("map");
   const rooms = section("rooms");
   const schedule = isObject(root.schedule) ? root.schedule : {};
+  if (root.calendar !== undefined && !isObject(root.calendar)) errors.add("calendar", "must be an object");
   const styles = isObject(map.styles) ? map.styles : {};
 
   const themeColors = readThemeColors(errors, theme, "theme");
@@ -365,6 +368,7 @@ export function loadCampus(raw: unknown): CampusConfig {
       help: text(errors, rooms, "help", "rooms", 200, true),
     },
     schedule: { portalName: text(errors, schedule, "portalName", "schedule", 40, true) },
+    calendarUrl: isObject(root.calendar) ? httpsUrl(errors, root.calendar.url, "calendar.url") : undefined,
     places: places(errors, root.places, walkingArea),
   };
 

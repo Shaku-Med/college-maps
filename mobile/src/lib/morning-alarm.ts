@@ -3,17 +3,18 @@ import * as Notifications from 'expo-notifications';
 import { useEffect, useSyncExternalStore } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 
+import { morningAlarms, type MorningAlarm } from '@/lib/class-reminders';
 import { useClasses } from '@/lib/classes';
-import { DAYS, classesOn, formatClock, type ClassEntry } from '@/lib/schedule';
+import { setRefillNotice } from '@/lib/refill-notice';
 
 export type AlarmStatus = 'authorized' | 'denied' | 'notDetermined' | 'unsupported';
-/** `weekday` counts from 1 for Sunday, the way both phones number days. */
-export type MorningAlarm = { weekday: number; hour: number; minute: number; title: string };
+type AlarmSpec = Omit<MorningAlarm, 'at' | 'date'> & { date?: string };
 
 declare class ClassAlarmModule extends NativeModule<Record<never, never>> {
   status(): AlarmStatus;
   requestAccess(): Promise<AlarmStatus>;
-  setAlarms(alarms: MorningAlarm[]): Promise<number | null>;
+  setAlarms(alarms: AlarmSpec[]): Promise<number | null>;
+  takesDates?(): boolean;
   canRingOnTime?(): boolean;
   openOnTimeSettings?(): void;
   isBlocked?(): boolean;
@@ -26,6 +27,11 @@ const native = requireOptionalNativeModule<ClassAlarmModule>('ClassAlarm');
 export const ALARM_LEADS = [45, 60, 90, 120] as const;
 export type AlarmLead = (typeof ALARM_LEADS)[number];
 const isAlarmLead = (value: unknown): value is AlarmLead => (ALARM_LEADS as readonly unknown[]).includes(value);
+
+// More than a semester of class days; a phone that holds fewer keeps the soonest.
+export const MAX_ALARMS = 120;
+const WEEK_MS = 7 * 24 * 60 * 60_000;
+const HOUR_MS = 60 * 60_000;
 
 const KEY = 'csimap.morningAlarm';
 export type AlarmPrefs = { on: boolean; lead: AlarmLead };
@@ -75,21 +81,11 @@ export const openOnTimeSettings = () => native?.openOnTimeSettings?.();
 export const alarmBlocked = () => alarmStatus() === 'denied' || (native?.isBlocked?.() ?? false);
 export const openAlarmSettings = () => (native?.openAlarmSettings ? native.openAlarmSettings() : void Linking.openSettings());
 
-/** One alarm for each day with class, `lead` minutes before the first one starts. */
-export function morningAlarms(classes: ClassEntry[], lead: AlarmLead): MorningAlarm[] {
-  const alarms: MorningAlarm[] = [];
-  DAYS.forEach((day, index) => {
-    const first = classesOn(classes, day)[0];
-    if (!first || first.start - lead < 0) return;
-    const at = first.start - lead;
-    alarms.push({
-      weekday: ((index + 1) % 7) + 1,
-      hour: Math.floor(at / 60),
-      minute: at % 60,
-      title: `${first.name} at ${formatClock(first.start)}, ${first.placeId}-${first.room}`,
-    });
-  });
-  return alarms;
+/** What this build can take. Before 1.2.0 (27) alarms only repeat weekly, so it gets the week ahead and is corrected each time the app opens. */
+function specs(alarms: MorningAlarm[]): AlarmSpec[] {
+  if (native?.takesDates?.()) return alarms.map(({ date, weekday, hour, minute, title }) => ({ date, weekday, hour, minute, title }));
+  const limit = Date.now() + WEEK_MS;
+  return alarms.filter((alarm) => alarm.at.getTime() < limit).map(({ weekday, hour, minute, title }) => ({ weekday, hour, minute, title }));
 }
 
 /** Asks for what the phone needs the first time, from the switch the student flips. */
@@ -110,20 +106,6 @@ export async function turnOnMorningAlarm(): Promise<AlarmStatus> {
 
 export const turnOffMorningAlarm = () => save({ ...prefs, on: false });
 export const setAlarmLead = (lead: AlarmLead) => save({ ...prefs, lead });
-
-/** When the next one goes off, counting from `now`. */
-export function nextAlarm(alarms: MorningAlarm[], now = new Date()): { at: Date; alarm: MorningAlarm } | undefined {
-  let best: { at: Date; alarm: MorningAlarm } | undefined;
-  for (const alarm of alarms) {
-    for (let ahead = 0; ahead <= 7; ahead++) {
-      const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead, alarm.hour, alarm.minute);
-      if (at.getDay() + 1 !== alarm.weekday || at <= now) continue;
-      if (!best || at < best.at) best = { at, alarm };
-      break;
-    }
-  }
-  return best;
-}
 
 /** What the phone said the last time the alarms were set, so a silent failure shows up on the switch. */
 export type AlarmSync = { wanted: number; set: number | null; error?: string };
@@ -157,10 +139,17 @@ export function useMorningAlarm() {
   useEffect(() => {
     if (!native) return;
     const sync = () => {
-      const wanted = on ? morningAlarms(classes, lead) : [];
+      const alarms = on ? morningAlarms(classes, lead, new Date(), MAX_ALARMS) : [];
+      const wanted = specs(alarms);
       queue = queue
         .then(() => native.setAlarms(wanted))
-        .then((set) => report({ wanted: wanted.length, set: typeof set === 'number' ? set : null }))
+        .then((set) => {
+          const count = typeof set === 'number' ? set : null;
+          report({ wanted: wanted.length, set: count });
+          // A few before the last one that fits, so there is time to open the app.
+          const last = count && count < alarms.length ? alarms[Math.max(0, count - 4)] : undefined;
+          return setRefillNotice('refill-alarms', last ? new Date(last.at.getTime() + HOUR_MS) : null, 'Keep your morning alarm going').catch(() => undefined);
+        })
         .catch((error: unknown) => report({ wanted: wanted.length, set: null, error: error instanceof Error ? error.message : String(error) }));
     };
     sync();

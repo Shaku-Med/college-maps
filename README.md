@@ -70,6 +70,7 @@ You need Node 22, and an editor like VS Code helps because `campus.json` has a s
    - The build rejects a pair with less than 4.5:1 contrast, so buttons stay readable.
    - Your college's brand or style guide usually lists official hex values. CSI's come from the blues on csi.cuny.edu: `#1268D2` for light mode and the pale logo blue `#83C8EF` for dark.
    - Set `schedule.portalName` to the site students copy their class schedule from.
+   - Set `calendar.url` to your college's public academic calendar page. The backend reads it once a day (`backend/bkapp/internal/calendar`), so new semesters, days off and swapped days show up by themselves. It expects a heading like "Spring 2027 Academic Calendar" followed by a table of date, weekday and event; run `go run ./cmd/calendar` in `backend/bkapp` to see what it reads. Leave it out and classes repeat every week.
 6. **Replace the app icon** at `campus/icon.svg`.
    - Use a square SVG with a full-bleed background, and keep the important shapes inside the center 80% so Android's circle crop does not cut them.
    - Keep it to the symbol only, no text, and make it big: it has to read at 16px in a browser tab.

@@ -1,0 +1,10 @@
+{{define "content"}}The semester calendar needs a look
+
+For a few days now, {{.Brand.AppName}} has not been sure about something on the college's calendar page:
+{{range .Data.Rows}}
+    {{.Label}}: {{.Value}}{{end}}
+
+Nothing broke: class alarms and reminders keep using the last dates that were read. Compare them with the college's page by running go run ./cmd/calendar in backend/bkapp.
+
+Thanks,
+The {{.Brand.AppName}} team{{end}}

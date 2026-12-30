@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 import { loadSchedule, saveSchedule, type ClassEntry } from '@/lib/schedule';
+import { subscribeTerms } from '@/lib/semesters';
 
 // Classes stay on this phone only, like the web app keeps them in the browser.
 let classes: ClassEntry[] | null = null;
@@ -19,6 +20,12 @@ export function setClasses(next: ClassEntry[]) {
 }
 
 export const getClasses = current;
+
+// New semester dates change which days the same classes meet, so everything built from them is worked out again.
+subscribeTerms(() => {
+  classes = loadSchedule();
+  for (const listener of listeners) listener();
+});
 
 function subscribe(listener: () => void) {
   listeners.add(listener);

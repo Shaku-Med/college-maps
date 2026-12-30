@@ -49,7 +49,7 @@ export function handleAppLink(path: string): string | null {
   }
   if (parts[0] === 'next-class' && parts.length === 1) {
     const next = findUpcoming(getClasses(), new Date());
-    const place = next ? getPlace(next.entry.placeId) : undefined;
+    const place = next && next.daysAhead < 7 ? getPlace(next.entry.placeId) : undefined;
     if (!next || !place) return '/classes';
     planTrip(place.id, next.entry.room);
     return '/';

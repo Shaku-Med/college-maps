@@ -1,6 +1,6 @@
 import { getPlace } from '@/data/campus';
 import { pinName } from '@/lib/amenity-search';
-import { classesOn, dayKey, type ClassEntry } from '@/lib/schedule';
+import { classesOnDate, type ClassEntry } from '@/lib/schedule';
 import { isWalk, type Meetup } from '@/lib/social-api';
 import { walkTitle } from '@/lib/walk-share';
 import UpNext, { type UpNextItem, type UpNextProps } from '@/widgets/up-next';
@@ -29,7 +29,7 @@ function classItems(classes: ClassEntry[], now: Date): Item[] {
     const day = new Date(now);
     day.setDate(now.getDate() + offset);
     day.setHours(0, 0, 0, 0);
-    for (const entry of classesOn(classes, dayKey(day))) {
+    for (const entry of classesOnDate(classes, day)) {
       out.push({
         kind: 'class',
         title: entry.name,

@@ -1,27 +1,23 @@
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import { useEffect, useSyncExternalStore } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { getPlace } from '@/data/campus';
 import { walkGraph } from '@/data/walk-graph';
 import { useClasses } from '@/lib/classes';
-import {
-  MINUTES_IN_WEEK,
-  classReminders,
-  isReminderLead,
-  minuteOfWeek,
-  type ReminderLead,
-} from '@/lib/class-reminders';
+import { classReminders, isReminderLead, type ReminderLead } from '@/lib/class-reminders';
 import { distanceMeters } from '@/lib/geo';
 import { usePhonePrefs } from '@/lib/notifications';
+import { setRefillNotice } from '@/lib/refill-notice';
 import { findRoute } from '@/lib/routing';
 
 // Scheduled on the phone itself, so the class list never leaves it.
 const KEY = 'csimap.classReminders';
 const ID_PREFIX = 'class-';
 const CHANNEL = 'classes';
-// iOS keeps 64 waiting notifications per app; this leaves room for the rest.
-const MAX_SCHEDULED = 60;
+// iOS keeps 64 waiting notifications per app; this leaves room for the rest. Android holds a whole semester.
+const MAX_SCHEDULED = Platform.OS === 'ios' ? 56 : 250;
 
 export type ReminderPrefs = { on: boolean; lead: ReminderLead };
 const DEFAULTS: ReminderPrefs = { on: false, lead: 15 };
@@ -66,7 +62,7 @@ async function ensureChannel() {
   if (Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync(CHANNEL, {
     name: 'Class reminders',
-    importance: Notifications.AndroidImportance.HIGH,
+    importance: AndroidImportance.HIGH,
   });
 }
 
@@ -90,42 +86,43 @@ function walkMeters(fromId: string, toId: string) {
   return findRoute(walkGraph(), from.coordinate, to.coordinate, { avoidStairs: false })?.distance ?? distanceMeters(from.coordinate, to.coordinate) * 1.3;
 }
 
-// Weekdays here count from 1 for Sunday.
-const weekdayOf = (minute: number) => ((Math.floor(minute / (24 * 60)) + 1) % 7) + 1;
-
 async function apply(classes: Parameters<typeof classReminders>[0], sound: boolean) {
-  const waiting = await Notifications.getAllScheduledNotificationsAsync();
-  await Promise.all(
-    waiting
-      .filter((request) => request.identifier.startsWith(ID_PREFIX))
-      .map((request) => Notifications.cancelScheduledNotificationAsync(request.identifier)),
-  );
-  if (!prefs.on) return;
-  if (!(await Notifications.getPermissionsAsync()).granted) return;
-  await ensureChannel();
+  const granted = prefs.on && (await Notifications.getPermissionsAsync()).granted;
+  // One more than fits, to know whether any are left over.
+  const wanted = granted ? classReminders(classes, prefs.lead, walkMeters, new Date(), MAX_SCHEDULED + 1) : [];
+  const more = wanted.length > MAX_SCHEDULED;
+  const list = wanted.slice(0, MAX_SCHEDULED).map((reminder) => ({
+    ...reminder,
+    // Everything that shows, so one already waiting the same way is left alone.
+    mark: JSON.stringify([reminder.at.getTime(), reminder.title, reminder.body, sound]),
+  }));
 
-  const now = minuteOfWeek(new Date());
-  const soonest = classReminders(classes, prefs.lead, walkMeters)
-    .sort((a, b) => ((a.minuteOfWeek - now + MINUTES_IN_WEEK) % MINUTES_IN_WEEK) - ((b.minuteOfWeek - now + MINUTES_IN_WEEK) % MINUTES_IN_WEEK))
-    .slice(0, MAX_SCHEDULED);
-  for (const reminder of soonest) {
+  const keep = new Map(list.map((reminder) => [`${ID_PREFIX}${reminder.id}`, reminder.mark]));
+  const waiting = new Set<string>();
+  for (const { identifier, content } of await Notifications.getAllScheduledNotificationsAsync()) {
+    if (!identifier.startsWith(ID_PREFIX)) continue;
+    if (keep.has(identifier) && content.data?.mark === keep.get(identifier)) waiting.add(identifier);
+    else await Notifications.cancelScheduledNotificationAsync(identifier);
+  }
+
+  if (list.length > 0) await ensureChannel();
+  for (const reminder of list) {
+    const identifier = `${ID_PREFIX}${reminder.id}`;
+    if (waiting.has(identifier)) continue;
     await Notifications.scheduleNotificationAsync({
-      identifier: `${ID_PREFIX}${reminder.id}`,
+      identifier,
       content: {
         title: reminder.title,
         body: reminder.body,
         sound,
-        data: { kind: 'class', placeId: reminder.placeId, room: reminder.room },
+        data: { kind: 'class', placeId: reminder.placeId, room: reminder.room, mark: reminder.mark },
       },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
-        weekday: weekdayOf(reminder.minuteOfWeek),
-        hour: Math.floor((reminder.minuteOfWeek % (24 * 60)) / 60),
-        minute: reminder.minuteOfWeek % 60,
-        channelId: CHANNEL,
-      },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: reminder.at, channelId: CHANNEL },
     });
   }
+  // A few days before they run out, so there is time to open the app.
+  const last = more ? list[Math.max(0, list.length - 8)] : undefined;
+  await setRefillNotice('refill-reminders', last ? new Date(last.at.getTime() + 60 * 60_000) : null, 'Keep your class reminders coming');
 }
 
 // One at a time, so a quick run of edits cannot leave two sets scheduled.
@@ -138,6 +135,14 @@ export function useClassReminders() {
   const { sound } = usePhonePrefs();
   useEffect(() => {
     if (Platform.OS === 'web') return;
-    queue = queue.then(() => apply(classes, sound)).catch(() => undefined);
+    const sync = () => {
+      queue = queue.then(() => apply(classes, sound)).catch(() => undefined);
+    };
+    sync();
+    // They are set by date now, so opening the app is what tops them up.
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') sync();
+    });
+    return () => sub.remove();
   }, [classes, on, lead, sound]);
 }

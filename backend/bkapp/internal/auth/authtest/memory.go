@@ -372,3 +372,5 @@ func (c *CapturedMail) Last(to string) string {
 	defer c.mu.Unlock()
 	return c.codes[to]
 }
+
+func (c *CapturedMail) SendCalendarAlert(context.Context, string, string) error { return nil }

@@ -15,7 +15,11 @@ class AlarmSpec : Record {
   @Field var hour: Int = 0
   @Field var minute: Int = 0
   @Field var title: String = ""
+  @Field var date: String = ""
 }
+
+private const val MAX_ALARMS = 200
+private val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
 
 class ClassAlarmModule : Module() {
   private val context
@@ -29,11 +33,14 @@ class ClassAlarmModule : Module() {
 
     AsyncFunction("requestAccess") { "authorized" }
 
+    Function("takesDates") { true }
+
     AsyncFunction("setAlarms") { alarms: List<AlarmSpec> ->
       val valid = alarms
-        .filter { it.weekday in 1..7 && it.hour in 0..23 && it.minute in 0..59 }
-        .distinctBy { it.weekday }
-        .map { ClassAlarm(it.weekday, it.hour, it.minute, it.title.take(80)) }
+        .filter { it.weekday in 1..7 && it.hour in 0..23 && it.minute in 0..59 && DATE.matches(it.date) }
+        .distinctBy { it.date }
+        .take(MAX_ALARMS)
+        .map { ClassAlarm(it.weekday, it.hour, it.minute, it.title.take(80), it.date) }
       Alarms.replace(context, valid)
       valid.size
     }

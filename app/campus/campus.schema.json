@@ -291,6 +291,20 @@
         }
       }
     },
+    "calendar": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url"],
+      "description": "Where the backend reads semester dates once a day, so class alarms and reminders skip days off. Leave it out and classes repeat every week.",
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "description": "The college's public academic calendar page"
+        }
+      }
+    },
     "places": {
       "type": "array",
       "minItems": 1,

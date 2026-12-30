@@ -70,6 +70,14 @@ func (s *SMTP) SendReportAlert(ctx context.Context, to string, in ContentReport)
 	return s.send(ctx, to, msg)
 }
 
+func (s *SMTP) SendCalendarAlert(ctx context.Context, to, problem string) error {
+	msg, err := s.renderer.CalendarAlert(to, problem, "cid:"+LogoContentID)
+	if err != nil {
+		return err
+	}
+	return s.send(ctx, to, msg)
+}
+
 func (s *SMTP) send(ctx context.Context, to string, msg Rendered) error {
 	if strings.ContainsAny(to, "\r\n") {
 		return errors.New("send email: invalid recipient")

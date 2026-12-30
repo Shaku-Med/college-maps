@@ -3,7 +3,7 @@ import { AMENITY_KINDS, AMENITY_PLACES, type AmenityKind, type AmenityPlace } fr
 import { distanceMeters, WALK_SPEED_MPS } from "@/lib/geo";
 import { firstName } from "@/lib/greeting";
 import { progressAtDistance, type Route, type RouteProgress } from "@/lib/routing";
-import { classesOn, dayKey, formatClock, minutesOfDay, type ClassEntry } from "@/lib/schedule";
+import { classesOnDate, formatClock, minutesOfDay, type ClassEntry } from "@/lib/schedule";
 
 const MINUTE = 60_000;
 // Asked only once someone has been walking a little while, never right after they set off or just before they arrive.
@@ -27,7 +27,7 @@ const clockAt = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hou
 export function classStartAt(placeId: string, classes: ClassEntry[], now: number) {
   const date = new Date(now);
   const minutes = minutesOfDay(date);
-  const entry = classesOn(classes, dayKey(date)).find(
+  const entry = classesOnDate(classes, date).find(
     (c) => c.placeId === placeId && c.start > minutes && c.start - minutes <= CLASS_SOON_MINUTES,
   );
   if (!entry) return undefined;
