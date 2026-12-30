@@ -56,6 +56,9 @@
   "schedule": {
     "portalName": "CUNYfirst"
   },
+  "calendar": {
+    "url": "https://www.csi.cuny.edu/academics-and-research/academic-calendars-and-final-examination-schedule"
+  },
   "places": [
     {
       "id": "1A",

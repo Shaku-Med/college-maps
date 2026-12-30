@@ -7,9 +7,11 @@ import { ScrollView, Text, View } from 'react-native';
 
 import { useSheetInsets } from '@/hooks/use-sheet-insets';
 import { GlassTextArea } from '@/components/glass-field';
+import { TermChoice } from '@/components/term-choice';
 import { CAMPUS, getPlace } from '@/data/campus';
 import { getClasses, setClasses } from '@/lib/classes';
 import { MAX_CLASSES, formatClock, formatDays, newClassId, parseScheduleText } from '@/lib/schedule';
+import { likelyTerm } from '@/lib/semesters';
 
 // A pasted schedule can be long, but nothing a student has is anywhere near this.
 const MAX_PASTE = 20_000;
@@ -18,6 +20,7 @@ export default function ImportSheet() {
   const sheet = useSheetInsets();
   const { toast } = useToast();
   const [text, setText] = useState('');
+  const [term, setTerm] = useState(() => likelyTerm(new Date())?.id ?? null);
   const found = useMemo(() => parseScheduleText(text), [text]);
   const portal = CAMPUS.schedule.portalName ?? 'your school portal';
 
@@ -34,7 +37,7 @@ export default function ImportSheet() {
       toast.show({ variant: 'warning', label: `You already have ${MAX_CLASSES} classes` });
       return;
     }
-    const added = found.slice(0, room).map((entry) => ({ ...entry, id: newClassId() }));
+    const added = found.slice(0, room).map((entry) => ({ ...entry, id: newClassId(), term }));
     if (!setClasses([...current, ...added])) {
       toast.show({ variant: 'danger', label: 'Could not save your classes on this phone' });
       return;
@@ -85,6 +88,7 @@ export default function ImportSheet() {
                 </Fragment>
               ))}
             </ListGroup>
+            <TermChoice value={term} onChange={setTerm} />
             <Button size="lg" onPress={add}>
               <Button.Label>Add {found.length === 1 ? 'class' : 'classes'}</Button.Label>
             </Button>

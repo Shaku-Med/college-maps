@@ -1,8 +1,8 @@
 import { CAMPUS, getPlace } from "@/data/campus";
 import { isValidRoom, roomFromMatch, type RoomMatch } from "@/lib/search";
+import { DAYS, dayKey, hasTerms, isTermId, runsOn, settleTerm, type Day } from "@/lib/semesters";
 
-export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
-export type Day = (typeof DAYS)[number];
+export { DAYS, dayKey, type Day };
 
 export const DAY_SHORT: Record<Day, string> = {
   mon: "Mo",
@@ -22,6 +22,8 @@ export type ClassEntry = {
   days: Day[];
   start: number;
   end: number;
+  /** The semester it belongs to, or null to repeat every week while no semester is known for it. */
+  term: string | null;
 };
 
 export type NewClass = Omit<ClassEntry, "id">;
@@ -30,7 +32,8 @@ export const MAX_CLASSES = 25;
 export const MAX_CLASS_NAME = 40;
 const STORAGE_KEY = "csi-map:schedule:v1";
 const MINUTES_IN_DAY = 24 * 60;
-const JS_DAY_TO_KEY: Day[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+// Far enough to see past winter break to the first class of spring.
+const LOOK_AHEAD_DAYS = 60;
 
 function isDay(value: unknown): value is Day {
   return typeof value === "string" && (DAYS as readonly string[]).includes(value);
@@ -58,7 +61,7 @@ export function validateClass(input: unknown): NewClass | null {
   if (!name || !place?.isBuilding || !isValidRoom(room)) return null;
   if (days.length === 0 || !isMinute(c.start) || !isMinute(c.end) || c.end <= c.start) return null;
 
-  return { name, placeId: place.id, room, days: DAYS.filter((d) => days.includes(d)), start: c.start, end: c.end };
+  return { name, placeId: place.id, room, days: DAYS.filter((d) => days.includes(d)), start: c.start, end: c.end, term: isTermId(c.term) ? c.term : null };
 }
 
 export function loadSchedule(): ClassEntry[] {
@@ -67,14 +70,22 @@ export function loadSchedule(): ClassEntry[] {
     if (!raw || raw.length > 50_000) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed
+    const now = new Date();
+    let settled = false;
+    const classes = parsed
       .slice(0, MAX_CLASSES)
       .flatMap((item) => {
         const valid = validateClass(item);
-        const id = (item as { id?: unknown })?.id;
-        return valid && typeof id === "string" && /^[a-z0-9-]{1,40}$/.test(id) ? [{ ...valid, id }] : [];
+        const { id, term } = (item ?? {}) as { id?: unknown; term?: unknown };
+        if (!valid || typeof id !== "string" || !/^[a-z0-9-]{1,40}$/.test(id)) return [];
+        const belongs = valid.term ?? settleTerm(term === undefined, now);
+        if (belongs !== valid.term) settled = true;
+        return [{ ...valid, id, term: belongs }];
       })
       .sort((a, b) => a.start - b.start);
+    // Kept once, or last semester's classes would be taken for the next one when it starts.
+    if (settled && hasTerms()) saveSchedule(classes);
+    return classes;
   } catch {
     return [];
   }
@@ -123,10 +134,6 @@ export function formatDays(days: Day[]): string {
   return days.map((day) => DAY_SHORT[day]).join(" ");
 }
 
-export function dayKey(date: Date): Day {
-  return JS_DAY_TO_KEY[date.getDay()];
-}
-
 export function minutesOfDay(date: Date): number {
   return date.getHours() * 60 + date.getMinutes();
 }
@@ -135,19 +142,48 @@ export function classesOn(classes: ClassEntry[], day: Day): ClassEntry[] {
   return classes.filter((c) => c.days.includes(day)).sort((a, b) => a.start - b.start);
 }
 
-export type UpcomingClass = { entry: ClassEntry; daysAhead: number; previous?: ClassEntry };
+/** The classes that really meet on a date: none on days off, and another weekday's when the college swaps them. */
+export function classesOnDate(classes: ClassEntry[], date: Date): ClassEntry[] {
+  return classes
+    .filter((c) => {
+      const day = runsOn(c.term, date);
+      return day !== null && c.days.includes(day);
+    })
+    .sort((a, b) => a.start - b.start);
+}
+
+export type UpcomingClass = {
+  entry: ClassEntry;
+  daysAhead: number;
+  /** The weekday whose classes run then, which is not always the weekday it falls on. */
+  day: Day;
+  previous?: ClassEntry;
+};
 
 export function findUpcoming(classes: ClassEntry[], now: Date): UpcomingClass | undefined {
   const minutes = minutesOfDay(now);
-  for (let offset = 0; offset < 7; offset++) {
-    const date = new Date(now);
-    date.setDate(now.getDate() + offset);
-    const list = classesOn(classes, dayKey(date));
+  for (let offset = 0; offset < LOOK_AHEAD_DAYS; offset++) {
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+    const list = classesOnDate(classes, date);
     const index = list.findIndex((c) => offset > 0 || c.end > minutes);
-    if (index !== -1)
-      return { entry: list[index], daysAhead: offset, previous: index > 0 ? list[index - 1] : undefined };
+    if (index === -1) continue;
+    const entry = list[index];
+    return {
+      entry,
+      daysAhead: offset,
+      day: runsOn(entry.term, date) ?? dayKey(date),
+      previous: index > 0 ? list[index - 1] : undefined,
+    };
   }
   return undefined;
+}
+
+/** "Today", "Tomorrow", "Thursday", or "Thursday, January 28" once a weekday alone could mean this week. */
+export function dayLabel(daysAhead: number, now: Date): string {
+  if (daysAhead === 0) return "Today";
+  if (daysAhead === 1) return "Tomorrow";
+  const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysAhead);
+  return date.toLocaleDateString("en-US", daysAhead < 7 ? { weekday: "long" } : { weekday: "long", month: "long", day: "numeric" });
 }
 
 const DAY_TOKENS: Record<string, Day> = { mo: "mon", tu: "tue", we: "wed", th: "thu", fr: "fri", sa: "sat", su: "sun" };

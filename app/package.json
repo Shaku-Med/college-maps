@@ -10,6 +10,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
+    "test": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"test/*.test.mjs\"",
     "campus:places": "node scripts/import-osm-places.mjs",
     "campus:paths": "node scripts/build-walk-graph.mjs",
     "campus:sync": "node scripts/sync-backend-campus.mjs",

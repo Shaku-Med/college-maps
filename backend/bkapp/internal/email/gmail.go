@@ -88,6 +88,14 @@ func (g *Gmail) SendReportAlert(ctx context.Context, to string, in ContentReport
 	return g.send(ctx, to, msg)
 }
 
+func (g *Gmail) SendCalendarAlert(ctx context.Context, to, problem string) error {
+	msg, err := g.renderer.CalendarAlert(to, problem, "cid:"+LogoContentID)
+	if err != nil {
+		return err
+	}
+	return g.send(ctx, to, msg)
+}
+
 func (g *Gmail) send(ctx context.Context, to string, msg Rendered) error {
 	if strings.ContainsAny(to, "\r\n") {
 		return errors.New("send email: invalid recipient")

@@ -1,0 +1,7 @@
+{{define "content"}}
+{{template "heading" "The semester calendar needs a look"}}
+{{template "paragraph" (printf "For a few days now, %s has not been sure about something on the college's calendar page:" .Brand.AppName)}}
+{{template "details" .Data.Rows}}
+{{template "note" (dict "Lead" "Nothing broke" "Body" "Class alarms and reminders keep using the last dates that were read. Compare them with the college's page by running go run ./cmd/calendar in backend/bkapp.")}}
+{{template "signoff" (printf "The %s team" .Brand.AppName)}}
+{{end}}

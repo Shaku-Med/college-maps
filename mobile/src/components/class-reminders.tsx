@@ -1,17 +1,15 @@
 import { Button, ListGroup, Separator, useToast } from 'heroui-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AppState, Linking, Platform, Text, View } from 'react-native';
 
 import { ChoiceChips } from '@/components/choice-chips';
 import { ToggleRow } from '@/components/toggle-row';
-import { REMINDER_LEADS, type ReminderLead } from '@/lib/class-reminders';
+import { REMINDER_LEADS, morningAlarms, type ReminderLead } from '@/lib/class-reminders';
 import {
   ALARM_LEADS,
   alarmBlocked,
   alarmStatus,
   canRingOnTime,
-  morningAlarms,
-  nextAlarm,
   openAlarmSettings,
   openOnTimeSettings,
   setAlarmLead,
@@ -22,11 +20,19 @@ import {
   type AlarmLead,
 } from '@/lib/morning-alarm';
 import { useClasses } from '@/lib/classes';
+import { dayLabel, formatClock } from '@/lib/schedule';
 import { setReminderLead, turnOffClassReminders, turnOnClassReminders, useReminderPrefs } from '@/lib/reminders';
 
 const LEAD_CHOICES = REMINDER_LEADS.map((lead) => ({ id: String(lead) as `${ReminderLead}`, label: `${lead} min` }));
 const leadLabel = (lead: number) => (lead < 60 ? `${lead} min` : `${lead / 60} hr`);
 const ALARM_CHOICES = ALARM_LEADS.map((lead) => ({ id: String(lead) as `${AlarmLead}`, label: leadLabel(lead) }));
+
+// Whole days on the calendar, so a clock change in between does not throw it off.
+function daysUntil(date: Date) {
+  const now = new Date();
+  const midnight = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  return (midnight(date) - midnight(now)) / 86_400_000;
+}
 
 const readSettings = () => ({ onTime: canRingOnTime(), blocked: alarmBlocked() });
 
@@ -50,7 +56,7 @@ export function MorningAlarm() {
   const { onTime, blocked } = useAlarmSettings();
   const classes = useClasses();
   const sync = useAlarmSync();
-  const next = nextAlarm(morningAlarms(classes, lead));
+  const next = useMemo(() => morningAlarms(classes, lead, new Date(), 1)[0], [classes, lead]);
   const failed = Boolean(sync?.error) || (sync !== null && sync.set === 0 && sync.wanted > 0);
   const supported = alarmStatus() !== 'unsupported';
 
@@ -85,9 +91,11 @@ export function MorningAlarm() {
       : on && failed
       ? 'Could not set the alarm on this phone'
       : on && next
-      ? `Next: ${next.at.toLocaleDateString(undefined, { weekday: 'long' })} at ${next.at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
+      ? `Next: ${dayLabel(daysUntil(next.at), new Date())} at ${formatClock(next.hour * 60 + next.minute)}`
       : on
-      ? 'Add classes and it rings before the first one each day'
+      ? classes.length > 0
+        ? 'Quiet until you have classes coming up'
+        : 'Add classes and it rings before the first one each day'
       : 'Wakes you up before your first class, even with the app closed';
 
   return (
@@ -148,7 +156,7 @@ export function MorningAlarm() {
         ) : null}
       </ListGroup>
       <Text className="px-1 pt-2 text-xs leading-5 text-muted">
-        Rings like a clock alarm, on silent too. Only on days with class, and it follows your schedule when you change it.
+        Rings like a clock alarm, on silent too. Only on days with class, so it skips breaks and holidays and stops when the semester ends.
       </Text>
     </View>
   );
@@ -215,7 +223,7 @@ export function ClassReminders() {
         ) : null}
       </ListGroup>
       <Text className="px-1 pt-2 text-xs leading-5 text-muted">
-        Set on this phone only. Between classes, it counts the walk from the one before.
+        Set on this phone only, and quiet on days off. Between classes, it counts the walk from the one before.
       </Text>
     </View>
   );

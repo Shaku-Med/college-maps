@@ -11,7 +11,8 @@ const icon = (symbol: string) => (Platform.OS === 'ios' ? `symbol:${symbol}` : n
 export function updateQuickActions(classes: ClassEntry[], recent: string[]) {
   const items: QuickActions.Action[] = [];
   const next = findUpcoming(classes, new Date());
-  const nextPlace = next ? getPlace(next.entry.placeId) : undefined;
+  // Over a break the next class can be weeks away, and nobody wants directions to it yet.
+  const nextPlace = next && next.daysAhead < 7 ? getPlace(next.entry.placeId) : undefined;
   if (next && nextPlace) {
     items.push({
       id: 'next-class',

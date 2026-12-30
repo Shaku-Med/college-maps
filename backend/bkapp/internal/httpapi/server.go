@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"csimap/bkapp/internal/auth"
+	"csimap/bkapp/internal/calendar"
 	"csimap/bkapp/internal/campus"
 	"csimap/bkapp/internal/config"
 	"csimap/bkapp/internal/issues"
@@ -29,6 +30,7 @@ func New(
 	pushService *push.Service,
 	settingsService *settings.Service,
 	issueService *issues.Service,
+	semesters *calendar.Service,
 	human humanCheck,
 ) *Server {
 	ip := clientIPFunc(cfg.ClientIPHeader)
@@ -68,6 +70,7 @@ func New(
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleHealth)
 	mux.HandleFunc("GET /v1/places", handlePlaces(site.Places))
+	mux.HandleFunc("GET /v1/calendar", handleCalendar(semesters))
 	mux.Handle("POST /v1/auth/code", limitRoute(codeRequests, ip, http.HandlerFunc(a.requestCode)))
 	mux.Handle("POST /v1/auth/verify", limitRoute(codeChecks, ip, http.HandlerFunc(a.verifyCode)))
 	mux.Handle("POST /v1/app/auth/verify", limitRoute(codeChecks, ip, http.HandlerFunc(a.verifyCodeForApp)))
@@ -156,6 +159,24 @@ func handlePlaces(list []campus.Place) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "public, max-age=3600")
 		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(body)
+	}
+}
+
+// Public dates, the same for everyone. A college that does not follow semesters gets an empty list.
+func handleCalendar(semesters *calendar.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		terms := []calendar.Term{}
+		if semesters != nil {
+			terms = semesters.Terms(r.Context())
+		}
+		body, err := json.Marshal(map[string]any{"terms": terms})
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "something went wrong")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "public, max-age=900")
 		_, _ = w.Write(body)
 	}
 }

@@ -6,6 +6,7 @@ import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { useSheetInsets } from '@/hooks/use-sheet-insets';
 import { GlassInput } from '@/components/glass-field';
+import { TermChoice } from '@/components/term-choice';
 import { TimeField } from '@/components/time-field';
 import { CAMPUS } from '@/data/campus';
 import { getClasses, setClasses } from '@/lib/classes';
@@ -19,6 +20,7 @@ import {
   type Day,
 } from '@/lib/schedule';
 import { floorForRoom, floorLabel, parseRoomCode } from '@/lib/search';
+import { likelyTerm } from '@/lib/semesters';
 
 const DEFAULT_START = 9 * 60;
 const DEFAULT_END = 10 * 60 + 15;
@@ -35,10 +37,11 @@ export default function ClassSheet() {
   const [days, setDays] = useState<Day[]>(existing?.days ?? []);
   const [start, setStart] = useState(existing?.start ?? DEFAULT_START);
   const [end, setEnd] = useState(existing?.end ?? DEFAULT_END);
+  const [term, setTerm] = useState(() => existing?.term ?? likelyTerm(new Date())?.id ?? null);
   const [tried, setTried] = useState(false);
 
   const room = useMemo(() => parseRoomCode(roomCode), [roomCode]);
-  const draft = { name, placeId: room?.place.id, room: room?.room, days, start, end };
+  const draft = { name, placeId: room?.place.id, room: room?.room, days, start, end, term };
   const valid = validateClass(draft);
   const roomProblem = !roomCode.trim()
     ? 'Enter the room, like ' + CAMPUS.rooms.example
@@ -147,6 +150,8 @@ export default function ClassSheet() {
         ))}
       </View>
       {tried && end <= start ? <Text className="text-sm text-danger">The class has to end after it starts.</Text> : null}
+
+      <TermChoice value={term} onChange={setTerm} />
 
       <Button size="lg" onPress={save}>
         <Button.Label>{existing ? 'Save' : 'Add class'}</Button.Label>

@@ -7,6 +7,7 @@ import '@/lib/orientation';
 
 import { isLiquidGlassAvailable } from 'expo-glass-effect';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { HeroUINativeProvider, useThemeColor } from 'heroui-native';
 import { useEffect } from 'react';
 import { AppState, Platform, useColorScheme } from 'react-native';
@@ -16,6 +17,7 @@ import { refreshAccount } from '@/lib/account';
 import { useNotificationTaps } from '@/lib/notifications';
 import { useMorningAlarm } from '@/lib/morning-alarm';
 import { useClassReminders } from '@/lib/reminders';
+import { refreshTerms } from '@/lib/semester-sync';
 import { useSiriHandoff } from '@/lib/siri';
 // Registers the background location task at startup, as iOS requires.
 import '@/lib/location';
@@ -77,11 +79,14 @@ function Navigation() {
     // Paint an empty Up Next right away so a freshly added widget is not a blank square.
     updateUpNextWidget([], []);
     void refreshAccount().finally(() => markReady('account'));
+    void refreshTerms();
     // Once the app has settled, the chosen natural voice makes any everyday lines it is still missing, once.
     const quiet = setTimeout(() => void prepareEverydayVoice({ quietly: true }), QUIET_VOICE_MS);
     // A session ended on another device is noticed when the app comes back to the front.
     const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'active') void refreshAccount();
+      if (next !== 'active') return;
+      void refreshAccount();
+      void refreshTerms();
     });
     return () => {
       clearTimeout(quiet);
@@ -127,6 +132,8 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <HeroUINativeProvider>
         <VoiceEngineHost />
+        {/* The launch screen asks for light icons, and this is what they go back to. */}
+        <StatusBar style="auto" />
         <Navigation />
         <OfflineBanner />
         <LaunchOverlay />

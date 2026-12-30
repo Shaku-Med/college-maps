@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"csimap/bkapp/internal/auth"
+	"csimap/bkapp/internal/calendar"
 	"csimap/bkapp/internal/campus"
 	"csimap/bkapp/internal/config"
 	"csimap/bkapp/internal/db"
@@ -28,12 +29,25 @@ type App struct {
 	Jobs    []func(context.Context) error
 	Close   func()
 
-	api *httpapi.Server
+	api      *httpapi.Server
+	calendar *calendar.Service
+	logger   *slog.Logger
 }
 
 // StartBackground starts the housekeeping the HTTP layer needs, such as forgetting old rate limit counters.
 func (a *App) StartBackground(stop <-chan struct{}) {
 	a.api.StartBackground(stop)
+	if a.calendar == nil {
+		return
+	}
+	// The hourly job only starts an hour in, and a new deploy should not wait that long for its first dates.
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if err := a.calendar.Refresh(ctx); err != nil {
+			a.logger.Error("calendar check failed", "error", err)
+		}
+	}()
 }
 
 func Build(ctx context.Context, logger *slog.Logger, migrate bool) (*App, error) {
@@ -138,16 +152,36 @@ func Build(ctx context.Context, logger *slog.Logger, migrate bool) (*App, error)
 		}
 	})
 
-	api := httpapi.New(cfg, logger, site, authService, socialService, pushService, settings.NewService(pool), issues.NewService(pool, site), human)
+	jobs := []func(context.Context) error{authService.Cleanup, socialService.Cleanup}
+	var semesters *calendar.Service
+	if site.CalendarURL != "" {
+		semesters, err = calendar.New(pool, site.CalendarURL, logger, func(ctx context.Context, problem string) {
+			err := authService.Notify(ctx, "calendar_alert", func(ctx context.Context) error {
+				return mailer.SendCalendarAlert(ctx, support, problem)
+			})
+			if err != nil {
+				logger.Warn("calendar alert not sent", "error", err)
+			}
+		})
+		if err != nil {
+			pool.Close()
+			return nil, fmt.Errorf("calendar: %w", err)
+		}
+		jobs = append(jobs, semesters.Refresh)
+	}
+
+	api := httpapi.New(cfg, logger, site, authService, socialService, pushService, settings.NewService(pool), issues.NewService(pool, site), semesters, human)
 	return &App{
 		Handler: api.Handler(),
 		Config:  cfg,
-		Jobs:    []func(context.Context) error{authService.Cleanup, socialService.Cleanup},
+		Jobs:    jobs,
 		Close: func() {
 			authService.Wait()
 			pool.Close()
 		},
-		api: api,
+		api:      api,
+		calendar: semesters,
+		logger:   logger,
 	}, nil
 }
 

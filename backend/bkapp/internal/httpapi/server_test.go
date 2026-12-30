@@ -47,7 +47,7 @@ func newTestEnv(t *testing.T) testEnv {
 		t.Fatal(err)
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return testEnv{handler: New(cfg, logger, site, svc, nil, nil, nil, nil, fakeHuman{}).Handler(), mail: mail}
+	return testEnv{handler: New(cfg, logger, site, svc, nil, nil, nil, nil, nil, fakeHuman{}).Handler(), mail: mail}
 }
 
 func jsonRequest(method, path, body string) *http.Request {
@@ -584,7 +584,7 @@ func TestReturningSignInSendsAlert(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := config.Config{Port: 8080, Env: "development", AllowedOrigins: map[string]struct{}{appOrigin: {}}, ClientIPHeader: "X-Real-IP"}
-	h := New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), site, svc, nil, nil, nil, nil, fakeHuman{}).Handler()
+	h := New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), site, svc, nil, nil, nil, nil, nil, fakeHuman{}).Handler()
 
 	signIn := func() {
 		t.Helper()

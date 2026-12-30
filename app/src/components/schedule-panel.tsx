@@ -26,6 +26,7 @@ import {
   MAX_CLASSES,
   classesOn,
   dayKey,
+  dayLabel,
   findUpcoming,
   formatClock,
   formatDays,
@@ -39,10 +40,19 @@ import {
   type NewClass,
 } from "@/lib/schedule";
 import { parseRoomCode } from "@/lib/search";
+import {
+  findTerm,
+  likelyTerm,
+  mainGroup,
+  openTerms,
+  runsOn,
+  termGroups,
+  termNotice,
+  type TermGroup,
+} from "@/lib/semesters";
 
 const BUFFER_MINUTES = 3;
 const NEARBY_METERS = 2500;
-const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const DAY_NAMES: Record<Day, string> = {
   mon: "Monday",
   tue: "Tuesday",
@@ -85,6 +95,7 @@ export function SchedulePanel({
   const [view, setView] = useState<View>("overview");
   const [editingId, setEditingId] = useState<string>();
   const [picked, setPicked] = useState<Day>();
+  const [pickedTerm, setPickedTerm] = useState<string>();
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -93,12 +104,20 @@ export function SchedulePanel({
   }, []);
 
   const upcoming = useMemo(() => findUpcoming(classes, now), [classes, now]);
-  const busy = useMemo(() => new Set(DAYS.filter((day) => classesOn(classes, day).length > 0)), [classes]);
+  const groups = useMemo(() => termGroups(classes, now), [classes, now]);
+  const group = groups.find((g) => (g.id ?? "") === pickedTerm) ?? mainGroup(groups);
+  const shown = useMemo(() => group?.classes ?? [], [group]);
+  const busy = useMemo(() => new Set(DAYS.filter((day) => classesOn(shown, day).length > 0)), [shown]);
+  const nextShown = useMemo(() => findUpcoming(shown, now), [shown, now]);
   const todayKey = dayKey(now);
+  // False on days off, and on days that run another weekday's classes.
+  const isOrdinaryDay = group ? runsOn(group.id, now) === todayKey : true;
   // Opens on today, or on the day of the next class when today has none.
-  const firstDay = busy.has(todayKey) || !upcoming ? todayKey : DAYS[(DAYS.indexOf(todayKey) + upcoming.daysAhead) % 7];
+  const firstDay = (busy.has(todayKey) && isOrdinaryDay) || !nextShown ? todayKey : nextShown.day;
   const day = picked ?? firstDay;
-  const dayEntries = classesOn(classes, day);
+  const isToday = day === todayKey && isOrdinaryDay;
+  const dayEntries = classesOn(shown, day);
+  const notice = termNotice(group?.term, now);
   const editing = classes.find((entry) => entry.id === editingId);
 
   function addClasses(entries: NewClass[]) {
@@ -177,7 +196,7 @@ export function SchedulePanel({
                 walkMeters={walkMeters}
                 onDirections={onDirections}
               />
-            ) : (
+            ) : classes.length === 0 ? (
               <div className="rounded-2xl bg-surface-secondary px-4 py-5">
                 <p className="text-sm font-medium">Add your classes once</p>
                 <p className="mt-1 text-sm text-muted">
@@ -185,14 +204,40 @@ export function SchedulePanel({
                   too far apart.
                 </p>
               </div>
-            )}
+            ) : null}
+
+            {groups.length > 1 ? (
+              <TermPicker
+                label="Semester"
+                choices={groups.map((g) => ({ id: g.id ?? "", name: g.name }))}
+                value={group?.id ?? ""}
+                onChange={(id) => {
+                  setPickedTerm(id);
+                  setPicked(undefined);
+                }}
+              />
+            ) : null}
+            {group?.status === "over" ? (
+              <FinishedTerm
+                key={group.id}
+                group={group}
+                onMove={(term) => onChange(classes.map((c) => (c.term === group.id ? { ...c, term } : c)))}
+                onRemove={() => onChange(classes.filter((c) => c.term !== group.id))}
+              />
+            ) : null}
+            {notice ? (
+              <div className="rounded-2xl bg-surface-secondary px-4 py-3">
+                <p className="text-sm font-medium">{notice.title}</p>
+                {notice.detail ? <p className="mt-0.5 text-sm text-muted">{notice.detail}</p> : null}
+              </div>
+            ) : null}
 
             {classes.length > 0 ? (
               <section aria-labelledby="day-heading" className="flex flex-col gap-3">
                 <DayPicker selected={day} today={todayKey} busy={busy} onSelect={setPicked} />
                 <div>
                   <h3 id="day-heading" className="pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
-                    {day === todayKey ? "Today" : DAY_NAMES[day]}
+                    {isToday ? "Today" : DAY_NAMES[day]}
                     {dayEntries.length > 0
                       ? ` · ${dayEntries.length} ${dayEntries.length === 1 ? "class" : "classes"}`
                       : ""}
@@ -208,7 +253,7 @@ export function SchedulePanel({
                           {index > 0 ? <WalkGap from={dayEntries[index - 1]} to={entry} walkMeters={walkMeters} /> : null}
                           <ClassRow
                             entry={entry}
-                            isPast={day === todayKey && entry.end <= minutesOfDay(now)}
+                            isPast={isToday && entry.end <= minutesOfDay(now)}
                             onEdit={() => {
                               setEditingId(entry.id);
                               setView("edit");
@@ -268,7 +313,7 @@ function NextClassCard({ upcoming, now, userPosition, walkMeters, onDirections }
 
   const leaveBy = walk ? entry.start - walkMinutes(walk.meters) - BUFFER_MINUTES : undefined;
   const late = leaveBy !== undefined && leaveBy < current;
-  const when = daysAhead === 0 ? "Today" : daysAhead === 1 ? "Tomorrow" : WEEKDAY_NAMES[(now.getDay() + daysAhead) % 7];
+  const when = dayLabel(daysAhead, now);
 
   return (
     <div className="rounded-2xl bg-accent px-4 py-4 text-accent-foreground">
@@ -299,6 +344,101 @@ function NextClassCard({ upcoming, now, userPosition, walkMeters, onDirections }
           Directions to {entry.placeId}
         </Button>
       ) : null}
+    </div>
+  );
+}
+
+function TermPicker({
+  label,
+  choices,
+  value,
+  onChange,
+}: {
+  label: string;
+  choices: { id: string; name: string }[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <ToggleButtonGroup
+      aria-label={label}
+      selectionMode="single"
+      disallowEmptySelection
+      isDetached
+      size="sm"
+      selectedKeys={[value]}
+      onSelectionChange={(keys) => {
+        const [id] = [...keys];
+        if (typeof id === "string") onChange(id);
+      }}
+      className="flex-wrap gap-1.5">
+      {choices.map((choice) => (
+        <ToggleButton
+          key={choice.id}
+          id={choice.id}
+          className="rounded-full data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground">
+          {choice.name}
+        </ToggleButton>
+      ))}
+    </ToggleButtonGroup>
+  );
+}
+
+/** Which semester a class is for. Hidden when there is nothing to choose between. */
+function TermField({ value, onChange }: { value: string | null; onChange: (term: string) => void }) {
+  const open = openTerms(new Date());
+  const own = findTerm(value);
+  const choices = own && !open.includes(own) ? [own, ...open] : open;
+  if (choices.length < 2) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-sm font-medium">Semester</span>
+      <TermPicker label="Semester" choices={choices} value={value ?? ""} onChange={onChange} />
+    </div>
+  );
+}
+
+/** Last semester's classes, still here to look at, move over, or clear out. */
+function FinishedTerm({
+  group,
+  onMove,
+  onRemove,
+}: {
+  group: TermGroup<ClassEntry>;
+  onMove: (term: string) => void;
+  onRemove: () => void;
+}) {
+  const [isSure, setIsSure] = useState(false);
+  const next = likelyTerm(new Date());
+  return (
+    <div className="rounded-2xl bg-surface-secondary px-4 py-4">
+      <p className="text-sm font-medium">{group.name} is over</p>
+      <p className="mt-0.5 text-sm text-muted">
+        {isSure ? "Removing these classes cannot be undone." : "These classes no longer count as coming up."}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {isSure ? (
+          <>
+            <Button size="sm" variant="danger" onPress={onRemove}>
+              Remove {group.classes.length === 1 ? "class" : `${group.classes.length} classes`}
+            </Button>
+            <Button size="sm" variant="secondary" onPress={() => setIsSure(false)}>
+              Keep them
+            </Button>
+          </>
+        ) : (
+          <>
+            {next ? (
+              <Button size="sm" onPress={() => onMove(next.id)}>
+                Use for {next.name}
+              </Button>
+            ) : null}
+            <Button size="sm" variant="ghost" className="text-danger" onPress={() => setIsSure(true)}>
+              Remove
+            </Button>
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -422,6 +562,7 @@ function ClassForm({
   const [days, setDays] = useState<Day[]>(initial?.days ?? []);
   const [start, setStart] = useState(initial ? timeInput(initial.start) : "");
   const [end, setEnd] = useState(initial ? timeInput(initial.end) : "");
+  const [term, setTerm] = useState(() => initial?.term ?? likelyTerm(new Date())?.id ?? null);
   const [error, setError] = useState<string>();
 
   function submit() {
@@ -443,6 +584,7 @@ function ClassForm({
       days,
       start: startMinutes,
       end: endMinutes,
+      term,
     });
     if (!entry) return setError("Something in this class looks off. Check each field.");
     onSave(entry);
@@ -498,6 +640,8 @@ function ClassForm({
         </TextField>
       </div>
 
+      <TermField value={term} onChange={setTerm} />
+
       {error ? (
         <p role="alert" className="text-sm text-danger">
           {error}
@@ -524,6 +668,7 @@ function ClassForm({
 
 function PasteSchedule({ onImport, onCancel }: { onImport: (entries: NewClass[]) => void; onCancel: () => void }) {
   const [text, setText] = useState("");
+  const [term, setTerm] = useState(() => likelyTerm(new Date())?.id ?? null);
   const parsed = useMemo(() => parseScheduleText(text), [text]);
 
   return (
@@ -556,6 +701,9 @@ function PasteSchedule({ onImport, onCancel }: { onImport: (entries: NewClass[])
                 </span>
               </div>
             ))}
+            <div className="pt-3 empty:hidden">
+              <TermField value={term} onChange={setTerm} />
+            </div>
           </div>
         ) : (
           <p className="text-sm text-muted">
@@ -566,7 +714,7 @@ function PasteSchedule({ onImport, onCancel }: { onImport: (entries: NewClass[])
       ) : null}
 
       <div className="flex gap-2">
-        <Button variant="primary" className="flex-1" isDisabled={parsed.length === 0} onPress={() => onImport(parsed)}>
+        <Button variant="primary" className="flex-1" isDisabled={parsed.length === 0} onPress={() => onImport(parsed.map((entry) => ({ ...entry, term })))}>
           {parsed.length > 0 ? `Add ${parsed.length} ${parsed.length === 1 ? "class" : "classes"}` : "Add classes"}
         </Button>
         <Button variant="secondary" onPress={onCancel}>

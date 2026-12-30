@@ -173,6 +173,6 @@ export function useNotificationTaps() {
       router.navigate((handleAppLink(`directions/${placeId}?room=${encodeURIComponent(room)}`) ?? '/classes') as never);
       return;
     }
-    router.navigate('/friends');
+    router.navigate(data?.kind === 'classes' ? '/classes' : '/friends');
   }, [last]);
 }

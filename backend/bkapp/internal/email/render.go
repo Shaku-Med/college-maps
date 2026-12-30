@@ -51,7 +51,7 @@ type Renderer struct {
 	text  map[string]*texttemplate.Template
 }
 
-var emails = []string{"login_code", "signin_alert", "report_alert"}
+var emails = []string{"login_code", "signin_alert", "report_alert", "calendar_alert"}
 
 func NewRenderer(brand campus.Brand) (*Renderer, error) {
 	for _, color := range []string{brand.Accent, brand.AccentText, brand.AccentDark} {
@@ -207,6 +207,25 @@ func (r *Renderer) ReportAlert(to string, in ContentReport, logoSrc string) (Ren
 	return r.render("report_alert", page{
 		Subject:   fmt.Sprintf("New %s report about %s", in.Reason, in.About),
 		Preheader: "Look at it within 24 hours.",
+		Reason:    fmt.Sprintf("You got this email because %s is the support address for %s.", to, r.brand.AppName),
+		LogoSrc:   src,
+		Data:      struct{ Rows []detailRow }{rows},
+	})
+}
+
+// CalendarAlert tells the support inbox that the semester dates have needed a look for a few days.
+func (r *Renderer) CalendarAlert(to, problem, logoSrc string) (Rendered, error) {
+	src, err := logoSource(logoSrc)
+	if err != nil {
+		return Rendered{}, err
+	}
+	var rows []detailRow
+	for i, line := range strings.Split(problem, "\n") {
+		rows = append(rows, detailRow{fmt.Sprintf("%d", i+1), line})
+	}
+	return r.render("calendar_alert", page{
+		Subject:   "The semester calendar needs a look",
+		Preheader: "Alarms and reminders keep using the last dates that were read.",
 		Reason:    fmt.Sprintf("You got this email because %s is the support address for %s.", to, r.brand.AppName),
 		LogoSrc:   src,
 		Data:      struct{ Rows []detailRow }{rows},

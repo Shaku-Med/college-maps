@@ -36,6 +36,8 @@ func (c *catchMail) SendSignInAlert(context.Context, string, email.SignIn) error
 
 func (c *catchMail) SendReportAlert(context.Context, string, email.ContentReport) error { return nil }
 
+func (c *catchMail) SendCalendarAlert(context.Context, string, string) error { return nil }
+
 var _ email.Sender = (*catchMail)(nil)
 
 type seedEvent struct {

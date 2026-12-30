@@ -36,6 +36,8 @@ type Campus struct {
 	EmailDomains []string
 	Brand        Brand
 	WalkingArea  Area
+	// CalendarURL is the college's public calendar page, or empty when semesters are not followed.
+	CalendarURL string
 }
 
 // Area is a south, west, north, east box of coordinates.
@@ -91,6 +93,9 @@ type campusFile struct {
 	Map struct {
 		WalkingArea bounds `json:"walkingArea"`
 	} `json:"map"`
+	Calendar struct {
+		URL string `json:"url"`
+	} `json:"calendar"`
 	Places []Place `json:"places"`
 }
 
@@ -154,8 +159,14 @@ func parse(data []byte) (*Campus, error) {
 	if err != nil {
 		return nil, err
 	}
+	calendarURL := strings.TrimSpace(file.Calendar.URL)
+	if calendarURL != "" {
+		if parsed, err := url.Parse(calendarURL); err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil {
+			return nil, fmt.Errorf("campus.json calendar.url must be an https address")
+		}
+	}
 	walking := Area{South: *area.South, West: *area.West, North: *area.North, East: *area.East}
-	return &Campus{AppName: name, Places: file.Places, EmailDomains: domains, Brand: brand, WalkingArea: walking}, nil
+	return &Campus{AppName: name, Places: file.Places, EmailDomains: domains, Brand: brand, WalkingArea: walking, CalendarURL: calendarURL}, nil
 }
 
 func parseBrand(appName string, file campusFile) (Brand, error) {

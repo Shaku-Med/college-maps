@@ -18,9 +18,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
 
-/** One alarm a week, on `weekday` (1 is Sunday, like Calendar). */
-data class ClassAlarm(val weekday: Int, val hour: Int, val minute: Int, val title: String) {
-  val key get() = "w$weekday"
+/**
+ * One alarm on `date`, like "2027-01-28". Version 1.1.0 saved them with only a `weekday` (1 is Sunday, like Calendar);
+ * those keep ringing every week after an update, until the app is opened and sends dates.
+ */
+data class ClassAlarm(val weekday: Int, val hour: Int, val minute: Int, val title: String, val date: String = "") {
+  val key get() = if (date.isEmpty()) "w$weekday" else "d$date"
 }
 
 object Alarms {
@@ -31,18 +34,23 @@ object Alarms {
   private const val PREFS = "csimap.classAlarms"
   private const val KEY = "alarms"
   private const val CHANNEL = "class-alarm"
+  // Enough that one missed wake up never ends the chain; each one that rings sets the next.
+  private const val SET_AHEAD = 10
   private const val SNOOZE_MS = 9 * 60_000L
+  private const val PENDING_SNOOZE = "pending-snooze"
   private const val RING_FOR_MS = 10 * 60_000L
 
   fun exactAllowed(context: Context): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager(context).canScheduleExactAlarms()
 
   fun replace(context: Context, alarms: List<ClassAlarm>) {
-    for (alarm in load(context)) {
-      manager(context).cancel(firing(context, alarm, snoozed = false))
-      manager(context).cancel(firing(context, alarm, snoozed = true))
+    val before = load(context)
+    if (before != alarms) {
+      for (alarm in before) manager(context).cancel(firing(context, alarm, snoozed = false))
+      // A snooze outlives the app being opened, and only goes when the alarms are switched off.
+      if (alarms.isEmpty()) before.firstOrNull()?.let { manager(context).cancel(firing(context, it, snoozed = true)) }
+      save(context, alarms)
     }
-    save(context, alarms)
     // Made up front so the student can find and change it in Settings before it ever rings.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel())
@@ -68,7 +76,11 @@ object Alarms {
     }
 
   fun scheduleAll(context: Context) {
-    for (alarm in load(context)) set(context, alarm, nextTime(alarm), snoozed = false)
+    load(context)
+      .mapNotNull { alarm -> nextTime(alarm)?.let { alarm to it } }
+      .sortedBy { it.second }
+      .take(SET_AHEAD)
+      .forEach { (alarm, at) -> set(context, alarm, at, snoozed = false) }
   }
 
   fun ring(context: Context, alarm: ClassAlarm) {
@@ -117,7 +129,7 @@ object Alarms {
   fun fromIntent(intent: Intent): ClassAlarm? {
     val weekday = intent.getIntExtra("weekday", 0)
     if (weekday !in 1..7) return null
-    return ClassAlarm(weekday, intent.getIntExtra("hour", 0), intent.getIntExtra("minute", 0), intent.getStringExtra("title") ?: "Class today")
+    return ClassAlarm(weekday, intent.getIntExtra("hour", 0), intent.getIntExtra("minute", 0), intent.getStringExtra("title") ?: "Class today", intent.getStringExtra("date") ?: "")
   }
 
   private val VIBRATION = longArrayOf(0, 800, 600, 800)
@@ -138,8 +150,14 @@ object Alarms {
     }
   }
 
-  private fun nextTime(alarm: ClassAlarm, now: Long = System.currentTimeMillis()): Long {
+  private fun nextTime(alarm: ClassAlarm, now: Long = System.currentTimeMillis()): Long? {
     val day = Calendar.getInstance()
+    if (alarm.date.isNotEmpty()) {
+      val (year, month, date) = alarm.date.split("-").map { it.toInt() }
+      day.clear()
+      day.set(year, month - 1, date, alarm.hour, alarm.minute)
+      return day.timeInMillis.takeIf { it > now }
+    }
     for (ahead in 0..7) {
       day.timeInMillis = now
       day.add(Calendar.DAY_OF_YEAR, ahead)
@@ -155,15 +173,17 @@ object Alarms {
   private fun intent(context: Context, action: String, alarm: ClassAlarm, path: String) =
     Intent(context, AlarmReceiver::class.java)
       .setAction(action)
-      .setData(Uri.parse("csimap-alarm://${alarm.key}/$path"))
+      // One snooze at a time, whichever alarm it came from.
+      .setData(Uri.parse(if (path == PENDING_SNOOZE) "csimap-alarm://$path" else "csimap-alarm://${alarm.key}/$path"))
       .putExtra("weekday", alarm.weekday)
       .putExtra("hour", alarm.hour)
       .putExtra("minute", alarm.minute)
       .putExtra("title", alarm.title)
+      .putExtra("date", alarm.date)
 
   private fun firing(context: Context, alarm: ClassAlarm, snoozed: Boolean) =
     PendingIntent.getBroadcast(
-      context, 0, intent(context, ACTION_FIRE, alarm, if (snoozed) "snooze" else "week"),
+      context, 0, intent(context, ACTION_FIRE, alarm, if (snoozed) PENDING_SNOOZE else "week"),
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
@@ -200,7 +220,7 @@ object Alarms {
         val item = array.optJSONObject(index) ?: return@mapNotNull null
         val weekday = item.optInt("weekday")
         if (weekday !in 1..7) null
-        else ClassAlarm(weekday, item.optInt("hour"), item.optInt("minute"), item.optString("title"))
+        else ClassAlarm(weekday, item.optInt("hour"), item.optInt("minute"), item.optString("title"), item.optString("date"))
       }
     } catch (_: Exception) {
       emptyList()
@@ -210,7 +230,7 @@ object Alarms {
   private fun save(context: Context, alarms: List<ClassAlarm>) {
     val array = JSONArray()
     for (alarm in alarms) {
-      array.put(JSONObject().put("weekday", alarm.weekday).put("hour", alarm.hour).put("minute", alarm.minute).put("title", alarm.title))
+      array.put(JSONObject().put("weekday", alarm.weekday).put("hour", alarm.hour).put("minute", alarm.minute).put("title", alarm.title).put("date", alarm.date))
     }
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).apply()
   }

@@ -9,7 +9,7 @@ class AlarmReceiver : BroadcastReceiver() {
     when (intent.action) {
       Alarms.ACTION_FIRE -> {
         Alarms.fromIntent(intent)?.let { Alarms.ring(context, it) }
-        // Each alarm is one shot, so the next week's is set as this one goes off.
+        // Only the next few are ever set, so each one that goes off sets one more.
         Alarms.scheduleAll(context)
       }
       Alarms.ACTION_STOP -> Alarms.fromIntent(intent)?.let { Alarms.silence(context, it) }

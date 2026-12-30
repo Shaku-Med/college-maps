@@ -137,3 +137,16 @@ func TestReportAlert(t *testing.T) {
 		t.Errorf("subject = %q", msg.Subject)
 	}
 }
+
+func TestCalendarAlert(t *testing.T) {
+	msg, err := testRenderer(t).CalendarAlert("support@csimap.app", "Fall 2027: skipped <b>\nSecond thing", "cid:"+LogoContentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(msg.HTML, "skipped <b>") {
+		t.Error("the problem must be escaped in the HTML")
+	}
+	if !strings.Contains(msg.Text, "Second thing") || !strings.Contains(msg.HTML, "Second thing") {
+		t.Error("the second problem is missing")
+	}
+}

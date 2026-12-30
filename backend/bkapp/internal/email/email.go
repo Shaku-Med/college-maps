@@ -18,6 +18,7 @@ type Sender interface {
 	SendLoginCode(ctx context.Context, to, code string) error
 	SendSignInAlert(ctx context.Context, to string, in SignIn) error
 	SendReportAlert(ctx context.Context, to string, in ContentReport) error
+	SendCalendarAlert(ctx context.Context, to, problem string) error
 }
 
 const resendEndpoint = "https://api.resend.com/emails"
@@ -51,6 +52,14 @@ func (r *Resend) SendSignInAlert(ctx context.Context, to string, in SignIn) erro
 
 func (r *Resend) SendReportAlert(ctx context.Context, to string, in ContentReport) error {
 	msg, err := r.renderer.ReportAlert(to, in, r.renderer.LogoURL())
+	if err != nil {
+		return err
+	}
+	return r.send(ctx, to, msg)
+}
+
+func (r *Resend) SendCalendarAlert(ctx context.Context, to, problem string) error {
+	msg, err := r.renderer.CalendarAlert(to, problem, r.renderer.LogoURL())
 	if err != nil {
 		return err
 	}
@@ -109,5 +118,10 @@ func (l *Log) SendSignInAlert(_ context.Context, to string, in SignIn) error {
 
 func (l *Log) SendReportAlert(_ context.Context, to string, in ContentReport) error {
 	l.logger.Warn("development report alert, not emailed", "to", to, "about", in.About, "reason", in.Reason)
+	return nil
+}
+
+func (l *Log) SendCalendarAlert(_ context.Context, to, problem string) error {
+	l.logger.Warn("development calendar alert, not emailed", "to", to, "problem", problem)
 	return nil
 }
